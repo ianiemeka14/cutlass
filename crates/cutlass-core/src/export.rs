@@ -11,7 +11,7 @@ use std::path::Path;
 use anyhow::Context as _;
 
 use ffmpeg_sidecar::command::FfmpegCommand;
-use ffmpeg_sidecar::event::FfmpegEvent;
+use ffmpeg_sidecar::event::{FfmpegEvent, LogLevel};
 
 /// One censor region: blur / pixelate / black-box a rectangle. style is
 /// 0 off / 1 blur / 2 pixelate / 3 solid; x/y = normalised centre, w/h =
@@ -1851,11 +1851,18 @@ fn worth_retrying(err: &anyhow::Error) -> bool {
 /// written. Every encoder fails these identically, so neither retrying nor
 /// falling through to the next one does anything but make the user wait.
 fn is_media_fault(msg: &str) -> bool {
-    msg.contains("Error opening input")
-        || msg.contains("Error opening output")
+    is_output_fault(msg)
+        || msg.contains("Error opening input")
         || msg.contains("No such file or directory")
         || msg.contains("moov atom not found")
         || msg.contains("Invalid data found")
+}
+
+/// The media fault that lies with the file being written, not with a clip.
+/// Both were reported as "a clip couldn't be read", which sent someone whose
+/// export was open in a player looking for a damaged source.
+fn is_output_fault(msg: &str) -> bool {
+    msg.contains("Error opening output") || msg.contains("same as Input")
 }
 
 /// The part of a path worth putting in a sentence.
@@ -2024,7 +2031,7 @@ fn preflight(segments: &[Segment], overlays: &[Overlay], out: &Path) -> anyhow::
     sources.sort_unstable();
     sources.dedup();
 
-    for p in sources {
+    for &p in &sources {
         match std::fs::metadata(p) {
             Err(_) => anyhow::bail!(
                 "Can't find \"{}\" — it may have been moved or renamed, or the drive \
@@ -2037,6 +2044,26 @@ fn preflight(segments: &[Segment], overlays: &[Overlay], out: &Path) -> anyhow::
                 file_label(p)
             ),
             Ok(_) => {}
+        }
+    }
+
+    // Saving over a file the video is made from. ffmpeg refuses — it can't
+    // edit a file in place — and says only "Error opening output file", which
+    // the export dialog then called a damaged clip. The usual way in: a clip
+    // exported from Create, imported to look at or re-cut, and exported again
+    // under the same name, with Windows' own "replace it?" answered yes.
+    // Compared as the files they resolve to, not as spelled: the dialog and the
+    // media bin don't agree on slashes or case.
+    if let Ok(target) = std::fs::canonicalize(out) {
+        if let Some(p) = sources
+            .iter()
+            .find(|p| std::fs::canonicalize(p).is_ok_and(|c| c == target))
+        {
+            anyhow::bail!(
+                "\"{}\" is a file this video is made from, so the export can't be \
+                 saved over it. Choose a different name or folder.",
+                file_label(p)
+            );
         }
     }
 
@@ -2456,7 +2483,16 @@ pub fn export(
                     return Err(e);
                 }
                 // neither must a problem no encoder can do anything about
-                if is_media_fault(&format!("{e:#}")) {
+                let msg = format!("{e:#}");
+                if is_output_fault(&msg) {
+                    return Err(e.context(format!(
+                        "Cutlass couldn't create \"{}\". Check it isn't open in another \
+                         program, such as a video player or an upload in your browser, \
+                         and that the folder isn't read-only, or choose a different name.",
+                        out.file_name().map(|n| n.to_string_lossy()).unwrap_or_default()
+                    )));
+                }
+                if is_media_fault(&msg) {
                     return Err(e.context(
                         "A clip couldn't be read. The file may be damaged, or still copying. The export log saved next to your output lists every source this timeline uses.",
                     ));
@@ -2625,9 +2661,7 @@ fn run_export_chunked(
                     let frac = (done / total.max(0.001)).clamp(0.0, 1.0);
                     progress((JOIN_START + (1.0 - JOIN_START) * frac) as f32);
                 }
-                FfmpegEvent::Log(level, line)
-                    if format!("{level:?}").contains("Error") && saw_error.is_none() =>
-                {
+                FfmpegEvent::Log(LogLevel::Error | LogLevel::Fatal, line) if saw_error.is_none() => {
                     saw_error = Some(line);
                 }
                 _ => {}
@@ -3118,9 +3152,10 @@ fn run_export(
                 log.sample(done, total);
                 progress((done / total.max(0.001)).clamp(0.0, 1.0) as f32);
             }
-            FfmpegEvent::Log(level, line)
-                if format!("{level:?}").contains("Error") && saw_error.is_none() =>
-            {
+            // Fatal as well as Error: ffmpeg says WHY at fatal level when it
+            // refuses outright ("Output … same as Input #0 - exiting"), and the
+            // error line after it only says that it stopped.
+            FfmpegEvent::Log(LogLevel::Error | LogLevel::Fatal, line) if saw_error.is_none() => {
                 log.line(&format!("ffmpeg error: {line}"));
                 // An Intel encoder whose GPU faults says "device failed" and
                 // then hangs without exiting, so the stall watchdog was the
@@ -3471,6 +3506,69 @@ mod retry_tests {
         });
         assert!(res.is_err(), "a cancelled export must not keep rendering");
         assert_eq!(tries.load(Ordering::Relaxed), 0);
+    }
+
+    fn source_clip(path: &str) -> Segment {
+        Segment::Clip {
+            path: path.to_string(),
+            src_in: 0.0,
+            len: 1.0,
+            fx: ClipFx::default(),
+            lut: String::new(),
+        }
+    }
+
+    /// A clip exported from Create, imported again and exported under its own
+    /// name: ffmpeg refused with only "Error opening output file", and the
+    /// dialog called it a damaged clip. Now it's caught before anything runs,
+    /// and named — however the two paths happen to be spelled.
+    #[test]
+    fn saving_over_a_file_the_video_is_made_from_is_refused_up_front() {
+        let dir = std::env::temp_dir().join(format!("cutlass-same-file-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("Welcome (vertical).mp4");
+        let bed = dir.join("music.wav");
+        let other = dir.join("Welcome (vertical) 2.mp4");
+        for f in [&src, &bed, &other] {
+            std::fs::write(f, b"not empty").unwrap();
+        }
+        // the media bin's spelling: forward slashes
+        let spelled = src.to_string_lossy().replace('\\', "/");
+
+        let err = preflight(&[source_clip(&spelled)], &[], &src).unwrap_err().to_string();
+        assert!(err.contains("Welcome (vertical).mp4") && err.contains("made from"), "{err}");
+
+        // a music bed on an audio track is a source too
+        let overlay = Overlay {
+            path: bed.to_string_lossy().into_owned(),
+            src_in: 0.0,
+            len: 1.0,
+            start: 0.0,
+            fx: ClipFx::default(),
+            audio_only: true,
+            lut: String::new(),
+            kf: BTreeMap::new(),
+        };
+        let err = preflight(&[source_clip(&spelled)], &[overlay.clone()], &bed).unwrap_err().to_string();
+        assert!(err.contains("music.wav"), "{err}");
+
+        // replacing some OTHER file that's already there is still allowed
+        assert!(preflight(&[source_clip(&spelled)], &[overlay], &other).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The file being written failing to open is not a damaged clip, and it
+    /// isn't worth another encoder either.
+    #[test]
+    fn a_fault_with_the_output_file_is_not_blamed_on_a_clip() {
+        let same = "ffmpeg exited with exit code: 0xffffffea: Output D:\\v\\a.mp4 same as Input #0 - exiting";
+        let locked = "ffmpeg exited with exit code: 0xfffffff3: [out#0/mp4 @ 0x1] Error opening output D:\\v\\a.mp4: Permission denied";
+        let missing = "ffmpeg exited with exit code: 0xfffffffe: Error opening input file D:\\v\\b.mp4.";
+        for msg in [same, locked] {
+            assert!(is_output_fault(msg) && is_media_fault(msg), "{msg}");
+            assert!(!worth_retrying(&anyhow::anyhow!(msg.to_string())), "{msg}");
+        }
+        assert!(!is_output_fault(missing) && is_media_fault(missing));
     }
 }
 
