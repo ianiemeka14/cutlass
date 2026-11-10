@@ -1,8 +1,13 @@
-# Cutlass 0.2.7
+# Cutlass 0.2.8
 
 **Cut sharper. Own everything.**
 
 Windows 10/11 · 64-bit. Free 7-day trial, then **$49 once — yours forever.** No subscription, no watermark.
+
+## New in 0.2.8
+
+- **An export can't overwrite the video it's made from.** Saving an export under the same name as a clip in it failed with *"A clip couldn't be read. The file may be damaged"*, which wasn't the problem. Worse, when the two locations were written slightly differently, the export went ahead and wrote over the original while still reading it. Cutlass now stops before it renders anything and asks you to choose a different name or folder.
+- **A clearer message when the file you're saving to is in use.** If it's open in a video player, or being uploaded in your browser, Cutlass now says so instead of blaming one of your clips.
 
 ## New in 0.2.7
 
@@ -92,7 +97,7 @@ Windows 10/11 · 64-bit. Free 7-day trial, then **$49 once — yours forever.** 
 
 ## Download
 
-**Cutlass_0.2.7_x64-setup.exe** (Windows 10/11, 64-bit) — attached below.
+**Cutlass_0.2.8_x64-setup.exe** (Windows 10/11, 64-bit) — attached below.
 
 Code-signed: Windows shows the publisher as **Isaiah Aniemeka**. SmartScreen may warn on a new release while its reputation builds — **More info → Run anyway**.
 
