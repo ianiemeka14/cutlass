@@ -19,13 +19,21 @@ VERSION="${1:?usage: release-manifest.sh <version> [notes]  |  --verify <version
 NOTES="${2:-}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+# Where releases live. The repo moved from Cutlass247 to ianiemeka14 on
+# 2026-11-28. Every copy from 0.1.2 to 0.2.8 has OLD_REPO's address built in
+# and reaches the new one only through GitHub's redirect, which GitHub deletes
+# for good if a repository named `cutlass` is ever created on Cutlass247 again.
+# So --verify checks that address too, every release.
+REPO="ianiemeka14/cutlass"
+OLD_REPO="Cutlass247/cutlass"
+
 # --verify: check the published release the way a user's copy of Cutlass will.
 # Worth its own mode, because every failure here is silent from the inside —
 # a wrong asset name or a missing manifest looks exactly like "no update
 # available", and nobody finds out until the next release also fails to land.
 if [ "$VERSION" = "--verify" ]; then
   V="${2:?usage: release-manifest.sh --verify <version>}"
-  BASE="https://github.com/Cutlass247/cutlass/releases"
+  BASE="https://github.com/$REPO/releases"
   MANIFEST="$BASE/latest/download/latest.json"
   fail=0
 
@@ -57,6 +65,17 @@ if [ "$VERSION" = "--verify" ]; then
 
   sig="$(printf '%s' "$json" | python -c 'import json,sys; print(len(json.load(sys.stdin)["platforms"]["windows-x86_64"]["signature"]))')"
   [ "$sig" -gt 100 ] && echo "signature: ok — $sig chars" || { echo "signature: FAIL — empty or truncated" >&2; fail=1; }
+
+  OLD_MANIFEST="https://github.com/$OLD_REPO/releases/latest/download/latest.json"
+  echo "old address (built into 0.1.2–0.2.8): $OLD_MANIFEST"
+  old="$(curl -sfL "$OLD_MANIFEST" | python -c 'import json,sys; print(json.load(sys.stdin)["version"])' 2>/dev/null || true)"
+  if [ "$old" = "$V" ]; then
+    echo "  ok — still redirects here and advertises $old"
+  else
+    echo "  FAIL — answered '${old:-nothing}'. Copies up to 0.2.8 can't see this release." >&2
+    echo "         Has a repository named cutlass been created on Cutlass247?" >&2
+    fail=1
+  fi
 
   [ "$fail" = 0 ] && echo "" && echo "This release will reach installed copies of Cutlass." || exit 1
   exit 0
@@ -99,7 +118,7 @@ fi
 # forgotten or spelled differently, and it is not worth the word "trial" in a
 # filename. The release page and README say what the download is.
 ASSET="Cutlass_${VERSION}_x64-setup.exe"
-URL="https://github.com/Cutlass247/cutlass/releases/download/v${VERSION}/${ASSET}"
+URL="https://github.com/$REPO/releases/download/v${VERSION}/${ASSET}"
 
 OUT="$NSIS/latest.json"
 python - "$VERSION" "$NOTES" "$URL" "$SIG" "$OUT" <<'PY'

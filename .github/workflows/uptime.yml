@@ -54,16 +54,22 @@ jobs:
           done
           exit $fail
 
+      # Both addresses: the repo moved from Cutlass247 to ianiemeka14 on
+      # 2026-11-28, and every copy up to 0.2.8 still asks the old one, which
+      # works only while GitHub's redirect does. GitHub deletes that redirect
+      # for good if a repository named `cutlass` is ever created on Cutlass247.
       - name: Update manifest points at an installer that downloads
         run: |
           set -u
-          manifest=$(curl -fsSL --max-time 30 https://github.com/Cutlass247/cutlass/releases/latest/download/latest.json) || {
-            echo "::error::latest.json is missing from the latest release — installed copies can't update."
-            exit 1
-          }
-          url=$(echo "$manifest" | jq -r '.platforms["windows-x86_64"].url')
-          echo "manifest version $(echo "$manifest" | jq -r .version) -> $url"
-          curl -fsSIL --max-time 30 -o /dev/null "$url" || {
-            echo "::error::The installer the manifest names doesn't download: $url"
-            exit 1
-          }
+          for repo in ianiemeka14/cutlass Cutlass247/cutlass; do
+            manifest=$(curl -fsSL --max-time 30 "https://github.com/$repo/releases/latest/download/latest.json") || {
+              echo "::error::latest.json doesn't load from $repo — installed copies asking there can't update."
+              exit 1
+            }
+            url=$(echo "$manifest" | jq -r '.platforms["windows-x86_64"].url')
+            echo "$repo: manifest version $(echo "$manifest" | jq -r .version) -> $url"
+            curl -fsSIL --max-time 30 -o /dev/null "$url" || {
+              echo "::error::The installer the manifest names doesn't download: $url"
+              exit 1
+            }
+          done

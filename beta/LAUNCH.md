@@ -10,15 +10,16 @@ Goal: get the installer into the hands of **10–20 testers on varied hardware**
 
 > **This section was written for the very first launch and its plan no longer
 > holds.** It said the source would stay private in a separate repo;
-> `Cutlass247/cutlass` is public and holds the full source, deliberately. It
-> also predates the auto-updater, which needs a signed build and a manifest
+> `ianiemeka14/cutlass` (moved from `Cutlass247/cutlass` on 2026-11-28) is
+> public and holds the full source, deliberately. It also predates the
+> auto-updater, which needs a signed build and a manifest
 > uploaded beside the installer — miss either and the release is invisible to
 > everyone who already has Cutlass.
 
 **Cutting a release is now [RELEASING.md](RELEASING.md).** Follow that, not the
 steps that used to be here.
 
-The public download URL stays `github.com/Cutlass247/cutlass/releases/latest`,
+The public download URL is `github.com/ianiemeka14/cutlass/releases/latest`,
 which is what every download button in the README and on the site points at.
 
 > Before you send the link to anyone: download it yourself from the release

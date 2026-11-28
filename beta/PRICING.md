@@ -10,7 +10,7 @@ editing itself runs entirely on their machine — importing, cutting, colour
 grading, and exporting the finished video never involve our servers.
 
 Public download and product page: https://cutlass247.github.io/
-Source and releases: https://github.com/Cutlass247/cutlass
+Source and releases: https://github.com/ianiemeka14/cutlass
 
 ## What is sold
 

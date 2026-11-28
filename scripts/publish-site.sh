@@ -16,17 +16,28 @@ set -euo pipefail
 # published here and forgotten there shows up as a failed check rather than as
 # a stale page nobody looks at.
 #
+# It also publishes site-redirect/index.html as /cutlass/. That old address
+# (the project page from before the landing page moved to the root) has links
+# out in the world, the Lemon Squeezy review among them. This repo's own Pages
+# site served it until the repo moved from Cutlass247 to ianiemeka14 on
+# 2026-11-28; after that its Pages site is ianiemeka14.github.io/cutlass/, which
+# nothing links to, so the redirect now lives in the user site beside the page.
+#
 # Usage:
-#   scripts/publish-site.sh            publish site/index.html to the root site
-#   scripts/publish-site.sh --verify   check the live page matches, change nothing
+#   scripts/publish-site.sh            publish the page and the /cutlass/ redirect
+#   scripts/publish-site.sh --verify   check both are live, change nothing
 #   scripts/publish-site.sh --force    publish even if the page already matches
 
 REPO="Cutlass247/Cutlass247.github.io"
 URL="https://cutlass247.github.io/"
 ROOT="$(git rev-parse --show-toplevel)"
 SRC="$ROOT/site/index.html"
+REDIRECT_SRC="$ROOT/site-redirect/index.html"
+REDIRECT_PATH="cutlass/index.html"
+REDIRECT_URL="${URL}cutlass/"
 
 [ -f "$SRC" ] || { echo "missing $SRC" >&2; exit 1; }
+[ -f "$REDIRECT_SRC" ] || { echo "missing $REDIRECT_SRC" >&2; exit 1; }
 
 FORCE="no"
 case "${1:-}" in
@@ -51,8 +62,46 @@ fetch_live() {
   curl -fsS -H 'Cache-Control: no-cache' "${URL}?cb=$(date +%s%N)"
 }
 
+# Retries for the same reason the page check does: Pages takes a minute or two.
+verify_redirect() {
+  for attempt in $(seq 1 12); do
+    if curl -fsS -H 'Cache-Control: no-cache' "${REDIRECT_URL}?cb=$(date +%s%N)" 2>/dev/null \
+        | grep -q 'location.replace("https://cutlass247.github.io/"'; then
+      echo "OK  $REDIRECT_URL redirects to the landing page"
+      return 0
+    fi
+    [ "$attempt" = 1 ] && echo "waiting for Pages to serve $REDIRECT_URL..."
+    [ "$attempt" = 12 ] || sleep 10
+  done
+  echo "MISSING  $REDIRECT_URL isn't serving the redirect. Run scripts/publish-site.sh." >&2
+  return 1
+}
+
+# Push site-redirect/index.html to the user site as cutlass/index.html, unless
+# it's already there unchanged (an identical push would still make a commit).
+publish_redirect() {
+  local sha="" remote args
+  if sha="$(gh api "repos/$REPO/contents/$REDIRECT_PATH" --jq .sha 2>/dev/null)"; then
+    remote="$(gh api "repos/$REPO/contents/$REDIRECT_PATH" --jq .content | tr -d '\n' | base64 -d | tr -d '\r')"
+    if [ "$remote" = "$(tr -d '\r' < "$REDIRECT_SRC")" ]; then
+      echo "unchanged — $REDIRECT_URL already serves the redirect"
+      return 0
+    fi
+  else
+    sha=""
+  fi
+  base64 -w0 "$REDIRECT_SRC" > "$tmp/redirect.b64"
+  args=(-F message="Publish /cutlass/ redirect from cutlass@$(git -C "$ROOT" rev-parse --short HEAD)"
+        -F content=@"$tmp/redirect.b64")
+  [ -n "$sha" ] && args+=(-F sha="$sha")
+  local commit
+  commit="$(gh api --method PUT "repos/$REPO/contents/$REDIRECT_PATH" "${args[@]}" --jq '.commit.sha')"
+  echo "pushed ${commit:0:7} ($REDIRECT_PATH) to $REPO"
+}
+
 if [ "${1:-}" = "--verify" ]; then
   strip_stamp < "$SRC" > "$tmp/src.html"
+  ok="no"
 
   # Retry rather than judge on one look. A publish and the push that follows it
   # are seconds apart, but GitHub Pages takes a minute or two to serve the new
@@ -68,7 +117,8 @@ if [ "${1:-}" = "--verify" ]; then
       if diff -q "$tmp/live.html" "$tmp/src.html" >/dev/null; then
         echo "OK  $URL matches site/index.html"
         grep -o 'updated [^<]*' "$tmp/raw.html" | head -1 | sed 's/^/    /'
-        exit 0
+        ok="yes"
+        break
       fi
       [ "$attempt" = 1 ] && echo "waiting for Pages to serve the new page..."
     else
@@ -77,17 +127,24 @@ if [ "${1:-}" = "--verify" ]; then
     [ "$attempt" = 12 ] || sleep 10
   done
 
-  if [ ! -s "$tmp/raw.html" ]; then
-    echo "UNREACHABLE  $URL did not answer after two minutes" >&2
+  if [ "$ok" = "no" ]; then
+    if [ ! -s "$tmp/raw.html" ]; then
+      echo "UNREACHABLE  $URL did not answer after two minutes" >&2
+      exit 1
+    fi
+    echo "STALE  $URL still does not match site/index.html after two minutes" >&2
+    echo "" >&2
+    diff "$tmp/live.html" "$tmp/src.html" | head -40 >&2
+    echo "" >&2
+    echo "Run scripts/publish-site.sh to push the current page." >&2
     exit 1
   fi
-  echo "STALE  $URL still does not match site/index.html after two minutes" >&2
-  echo "" >&2
-  diff "$tmp/live.html" "$tmp/src.html" | head -40 >&2
-  echo "" >&2
-  echo "Run scripts/publish-site.sh to push the current page." >&2
-  exit 1
+  verify_redirect || exit 1
+  exit 0
 fi
+
+# The redirect first: the page below exits early when it's unchanged.
+publish_redirect
 
 # Stamp the same way .github/workflows/pages.yml does, so both deployments
 # describe themselves in one format. -dirty when site/ has uncommitted edits:

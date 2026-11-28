@@ -3009,7 +3009,7 @@ export default function App() {
           </span>
           <button
             className="update-btn"
-            onClick={() => void openUrl("https://github.com/Cutlass247/cutlass/releases/latest")}
+            onClick={() => void openUrl("https://github.com/ianiemeka14/cutlass/releases/latest")}
           >
             Download it
           </button>

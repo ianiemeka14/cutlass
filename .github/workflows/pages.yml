@@ -1,18 +1,23 @@
 name: Landing page
 
-# This repo's Pages site (https://cutlass247.github.io/cutlass/) now serves
-# nothing but a redirect.
+# The landing page lives at https://cutlass247.github.io/, a GitHub *user site*
+# served from a different repository, Cutlass247/Cutlass247.github.io. For
+# months this repo's own Pages site served a second copy at /cutlass/ while the
+# root was hand-edited, and they drifted far enough apart that the root was
+# still offering a button that had been replaced and a feature that had been
+# pulled.
 #
-# The landing page itself lives at https://cutlass247.github.io/, which is a
-# GitHub *user site* served from a different repository. For months both
-# addresses served a copy of the page — this one deployed from site/, the root
-# one hand-edited — and they drifted far enough apart that the root was still
-# offering a button that had been replaced and a feature that had been pulled.
+# So: one page, one URL. site/index.html is the source, and
+# scripts/publish-site.sh pushes it to the user site, along with
+# site-redirect/index.html as /cutlass/, which keeps old links working.
 #
-# So: one page, one URL. site/index.html is still the source, and
-# scripts/publish-site.sh pushes it to the root site. The check job below is
-# what stops the two drifting again — it fails when the published page no
-# longer matches site/index.html, which is the thing nobody noticed by eye.
+# This repo used to deploy that redirect from here. Since it moved from
+# Cutlass247 to ianiemeka14 (2026-11-28), its own Pages site would be
+# ianiemeka14.github.io/cutlass/, which nothing links to, so the redirect is
+# published to the user site instead and there is nothing left to deploy.
+# What's left is the check that stops the page and its source drifting again:
+# it fails when the published page no longer matches site/index.html, or
+# /cutlass/ stops redirecting, which is the thing nobody notices by eye.
 on:
   push:
     branches: [main]
@@ -25,13 +30,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-# One deploy at a time; a newer push supersedes one still running.
-concurrency:
-  group: pages
-  cancel-in-progress: true
 
 jobs:
   # Fails when https://cutlass247.github.io/ is serving something other than
@@ -43,17 +41,3 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: scripts/publish-site.sh --verify
-
-  deploy:
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: site-redirect
-      - id: deploy
-        uses: actions/deploy-pages@v4
