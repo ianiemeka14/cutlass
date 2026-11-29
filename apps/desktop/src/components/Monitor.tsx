@@ -139,6 +139,9 @@ function KeyedLayer(p: { src: string; sim: number; style?: React.CSSProperties }
 }
 
 const clampN = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+/// ffmpeg's gblur (sigma σ) spreads a sharp edge 10-90% over 2.29σ; CSS
+/// blur(σ) over 2.60σ, a true Gaussian. Measured on a step edge, σ = 2, 5, 10.
+const GBLUR_MATCH = 0.88;
 const hexColor = (n: number) => "#" + Math.max(0, Math.min(0xffffff, Math.round(n))).toString(16).padStart(6, "0");
 
 export type Censor = { style: number; x: number; y: number; w: number; h: number; str: number; color: number };
@@ -156,7 +159,10 @@ function PixelFill(p: { src: string | null; x: number; y: number; w: number; h: 
       const iw = img.naturalWidth, ih = img.naturalHeight;
       const sx = (p.x - p.w / 2) * iw, sy = (p.y - p.h / 2) * ih;
       const sw = Math.max(1, p.w * iw), sh = Math.max(1, p.h * ih);
-      const block = 4 + p.str * 36;
+      // export's block, 4 + 36·strength pixels of a 1080-line frame, in this
+      // frame's pixels. It was taken as this (scrub-proxy) frame's own pixels,
+      // so the preview's blocks were a different size from the export's.
+      const block = Math.max(1, ((4 + p.str * 36) * Math.min(iw, ih)) / 1080);
       const dw = Math.max(1, Math.round(sw / block));
       const dh = Math.max(1, Math.round(sh / block));
       canvas.width = Math.round(sw);
@@ -188,6 +194,8 @@ function CensorBoxEl(p: {
   censor: CensorItem;
   stageRef: React.RefObject<HTMLDivElement | null>;
   frameSrc: string | null;
+  /// screen px per pixel of a 1080-line frame (see `fxPxFor`)
+  fxPx: number;
   onCensor: (partial: Partial<{ x: number; y: number; w: number; h: number }>, commit: boolean) => void;
 }) {
   const { slot, style, x, y, w, h, str, color } = p.censor;
@@ -224,7 +232,10 @@ function CensorBoxEl(p: {
     width: `${w * 100}%`,
     height: `${h * 100}%`,
   };
-  const blurPx = 4 + str * 22;
+  // export's sigma (6 + 54·strength, 1080-line pixels), at the picture's
+  // on-screen size. It was 4 + 22·strength screen pixels: right only for a
+  // player about 800px wide, too strong below that and too weak above.
+  const blurPx = (6 + str * 54) * p.fxPx;
   const locked = !!p.censor.locked;
   return (
     <div
@@ -249,6 +260,7 @@ function CensorLayer(p: {
   censors: CensorItem[];
   resolution: Resolution;
   frameSrc: string | null;
+  fxPx: number;
   onCensor: (slot: number, partial: Partial<{ x: number; y: number; w: number; h: number }>, commit: boolean) => void;
 }) {
   const stageRef = useRef<HTMLDivElement>(null);
@@ -260,6 +272,7 @@ function CensorLayer(p: {
           censor={c}
           stageRef={stageRef}
           frameSrc={p.frameSrc}
+          fxPx={p.fxPx}
           onCensor={(partial, commit) => p.onCensor(c.slot, partial, commit)}
         />
       ))}
@@ -325,14 +338,24 @@ export function Monitor(p: {
     return () => ro.disconnect();
   }, []);
 
-  // Largest box of the format's aspect that fits inside the frame (with margin).
-  const stageBox = (() => {
-    if (!p.format || frameSize.w === 0) return null;
-    const a = p.format.w / p.format.h;
+  // Largest box of an aspect that fits inside the frame, with the margin the
+  // CSS gives .monitor-layers/.picture-stage/.censor-stage (94% × 92%).
+  const fitBox = (a: number) => {
+    if (frameSize.w === 0) return null;
     const fw = frameSize.w * 0.94;
     const fh = frameSize.h * 0.92;
     return fw / fh > a ? { w: fh * a, h: fh } : { w: fw, h: fw / a };
-  })();
+  };
+  // Create's stage: the chosen output shape. Studio's picture: the project's.
+  const stageBox = p.format ? fitBox(p.format.w / p.format.h) : null;
+  const pictureBox = fitBox(p.resolution.w / p.resolution.h);
+  // Screen px per pixel of a 1080-line frame (export's px_unit), for blur.
+  // × GBLUR_MATCH: ffmpeg's gblur spreads an edge over 0.88 of what CSS
+  // blur() does at the same sigma (measured: 10-90% rise 2.29σ vs 2.60σ).
+  const fxPxFor = (box: { w: number; h: number } | null) =>
+    box ? (Math.min(box.w, box.h) / 1080) * GBLUR_MATCH : 0.5;
+  const studioFxPx = fxPxFor(pictureBox);
+  const stageFxPx = fxPxFor(stageBox);
 
   // Grain and vignette belong to the picture being made. In Create that is
   // the clip's frame, not the whole screen: laid over the screen, a vignette's
@@ -355,11 +378,13 @@ export function Monitor(p: {
   // unsharp does (amount 2.5 × the setting, over a 5×5 blur, about 1.2 of the
   // export's pixels). The blur is scaled to the monitor, so it sharpens as
   // much of the picture as export does. It used to show only in the export.
-  const shown = (() => {
-    const a = p.resolution.w / p.resolution.h;
-    const w = Math.min(frameSize.w, frameSize.h * a);
-    return w > 0 ? w / p.resolution.w : 0.5;
-  })();
+  // screen px per export px, of the picture actually being drawn: Create's
+  // stage at the output shape, else Studio's picture box
+  const shown = stageBox && p.format
+    ? stageBox.w / p.format.w
+    : pictureBox
+    ? pictureBox.w / p.resolution.w
+    : 0.5;
   const sharpenId = (i: number) => `cutlass-sharpen-${i}`;
   const sharpens = p.layers.some((l) => (l.sharpen ?? 0) > 0.01);
   const sharpenDefs = sharpens ? (
@@ -391,11 +416,12 @@ export function Monitor(p: {
           p.format ? (
             <div
               className="create-stage"
-              style={
-                stageBox
+              style={{
+                ...(stageBox
                   ? { width: `${stageBox.w}px`, height: `${stageBox.h}px` }
-                  : { aspectRatio: `${p.format.w} / ${p.format.h}`, maxWidth: "94%", maxHeight: "92%" }
-              }
+                  : { aspectRatio: `${p.format.w} / ${p.format.h}`, maxWidth: "94%", maxHeight: "92%" }),
+                ["--fx-px" as string]: `${stageFxPx}px`,
+              }}
             >
               {p.format.reframe === "blur" && (
                 // the blurred backdrop keeps its CSS blur(24px) — don't override
@@ -426,7 +452,10 @@ export function Monitor(p: {
               <div className="create-stage-titles">{p.titleOverlay}</div>
             </div>
           ) : (
-            <div className="monitor-layers" style={{ aspectRatio: `${p.resolution.w} / ${p.resolution.h}` }}>
+            <div
+              className="monitor-layers"
+              style={{ aspectRatio: `${p.resolution.w} / ${p.resolution.h}`, ["--fx-px" as string]: `${studioFxPx}px` }}
+            >
               {p.layers.map((l, i) =>
                 l.lut ? (
                   <LutLayer key={l.key} src={l.src} lut={l.lut} style={styleOf(i)} />
@@ -479,6 +508,7 @@ export function Monitor(p: {
             censors={p.censors}
             resolution={p.resolution}
             frameSrc={p.layers.length ? p.layers[p.layers.length - 1].src : null}
+            fxPx={studioFxPx}
             onCensor={p.onCensor}
           />
         )}

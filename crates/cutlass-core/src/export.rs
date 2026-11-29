@@ -631,7 +631,7 @@ fn censor_chain(
             }
         }
         2 => {
-            let block = (4.0 + st * 36.0) as i64;
+            let block = (((4.0 + st * 36.0) * px_unit(w, h)).round() as i64).max(1);
             let dw = (cw / block).max(1);
             let dh = (ch / block).max(1);
             format!(
@@ -641,7 +641,7 @@ fn censor_chain(
             )
         }
         _ => {
-            let sigma = 6.0 + st * 54.0;
+            let sigma = (6.0 + st * 54.0) * px_unit(w, h);
             format!(
                 "[{cur}]split=2[cb{k}_{slot}][cc{k}_{slot}];\
                  [cc{k}_{slot}]crop={cw}:{ch}:{cx}:{cy},gblur=sigma={sigma:.1}[cp{k}_{slot}];\
@@ -704,15 +704,16 @@ fn censor_masked<'k>(
         );
     }
     let mut fx_cmds = Vec::new();
+    let unit = px_unit(w, h);
     let effect = if style == 2 {
-        let block = |i: usize| ((4.0 + strength(i) * 36.0) as i64).to_string();
+        let block = |i: usize| ((((4.0 + strength(i) * 36.0) * unit).round() as i64).max(1)).to_string();
         let name = format!("pixelize@px{tag}");
         for cmd in ["w", "h"] {
             follow_frames(&mut fx_cmds, &name, cmd, frames, fps, t0, block);
         }
         format!("{name}=w={}:h={}", block(0), block(0))
     } else {
-        let sigma = |i: usize| format!("{:.1}", 6.0 + strength(i) * 54.0);
+        let sigma = |i: usize| format!("{:.1}", (6.0 + strength(i) * 54.0) * unit);
         let name = format!("gblur@gs{tag}");
         follow_frames(&mut fx_cmds, &name, "sigma", frames, fps, t0, sigma);
         format!("{name}=sigma={}", sigma(0))
@@ -898,7 +899,19 @@ fn lut_filter(lut: &str) -> String {
 /// at every one of the clip's frames (`len` seconds at `fps`, its own time
 /// from 0) where its value changes. `tag` keeps this clip's filters apart from
 /// every other's in the graph, as the commands find them by name.
-fn look_filters(fx: &ClipFx, kf: &Keyframes, len: f64, fps: u32, tag: &str) -> String {
+/// Blur and pixelate sizes are given in pixels of a 1080-line frame and scaled
+/// to the frame they're applied to: one unit is 1/1080 of its short side. They
+/// used to be in the export's own pixels, so a 4K export blurred and pixelated
+/// half as much of the picture as a 1080p one, and a box that hid a face at
+/// 1080p could show it at 4K. 1080p frames, Create's vertical clips included,
+/// are unchanged. The player draws the same share of the picture (Monitor's
+/// `--fx-px`), measured to match.
+pub(crate) fn px_unit(w: u32, h: u32) -> f64 {
+    w.min(h).max(1) as f64 / 1080.0
+}
+
+/// `unit`: see [`px_unit`], for the frame the look is applied at.
+fn look_filters(fx: &ClipFx, kf: &Keyframes, len: f64, fps: u32, tag: &str, unit: f64) -> String {
     let keyed = |p: &str| kf.get(p).filter(|v| !v.is_empty());
     let at = |p: &str, base: f64, t: f64| {
         keyed(p).and_then(|pts| crate::project::interp(pts, t)).unwrap_or(base)
@@ -951,13 +964,13 @@ fn look_filters(fx: &ClipFx, kf: &Keyframes, len: f64, fps: u32, tag: &str) -> S
             }
         }
     }
-    let blur = |t: f64| format!("{:.2}", at("blur", fx.blur, t).max(0.0));
+    let blur = |t: f64| format!("{:.2}", at("blur", fx.blur, t).max(0.0) * unit);
     if keyed("blur").is_some() {
         let name = format!("gblur@bl{tag}");
         f.push_str(&format!("{name}=sigma={},", blur(0.0)));
         follow(&name, "sigma", &blur);
     } else if fx.blur > 0.01 {
-        f.push_str(&format!("gblur=sigma={:.2},", fx.blur));
+        f.push_str(&format!("gblur=sigma={:.2},", fx.blur * unit));
     }
     if cmds.is_empty() {
         return f;
@@ -1082,6 +1095,8 @@ fn clip_video_chain(
     // clip in a 9:16 Short). LGPL-safe filters only (scale/crop/gblur/overlay).
     let rx = rx.clamp(0.0, 1.0);
     let ry = ry.clamp(0.0, 1.0);
+    let unit = px_unit(w, h);
+    let bg_sigma = 24.0 * unit;
     // the LUT on the fitted picture at its own bit depth, inside the bars
     let lut = lut_filter(lut);
     let mut s = match reframe {
@@ -1099,7 +1114,7 @@ fn clip_video_chain(
         Reframe::Blur => format!(
             "[{vi}:v]split=2[rb{k}][rf{k}];\
              [rb{k}]scale={w}:{h}:force_original_aspect_ratio=increase:out_range=tv,\
-             crop={w}:{h},{lut}gblur=sigma=24,colorchannelmixer=rr=0.72:gg=0.72:bb=0.72[rbg{k}];\
+             crop={w}:{h},{lut}gblur=sigma={bg_sigma:.2},colorchannelmixer=rr=0.72:gg=0.72:bb=0.72[rbg{k}];\
              [rf{k}]scale={w}:{h}:force_original_aspect_ratio=decrease:out_range=tv{}[rff{k}];\
              [rbg{k}][rff{k}]overlay=(W-w)/2:(H-h)/2,fps={fps},{setpts},\
              format=yuv420p[cf{k}];",
@@ -1108,7 +1123,7 @@ fn clip_video_chain(
     };
     let mut cur = format!("cf{k}");
     // stylize: the look (grade, blur), sharpen, grain, mirror flips
-    let mut stylize = look_filters(fx, &fx.motion, len, fps, &format!("c{k}"));
+    let mut stylize = look_filters(fx, &fx.motion, len, fps, &format!("c{k}"), unit);
     // A keyframed sharpen or grain is a stretch of graph of its own
     // ([`mixed_strength`]), so the chain is cut around it.
     for (param, short, filter) in [
@@ -2861,7 +2876,9 @@ fn run_export(
             } else {
                 String::new()
             };
-            let mut look = look_filters(&fx, &ov.kf, ov.len, fps, &format!("o{j}"));
+            // at the program's size, before placement scales it: the blur is a
+            // share of the clip's own picture, as the player's is
+            let mut look = look_filters(&fx, &ov.kf, ov.len, fps, &format!("o{j}"), px_unit(w, h));
             // sharpen is the clip's own picture's; keyframed, a stretch of
             // graph of its own (mixed_strength), so the chain is cut there
             let sharpen_kf = ov.kf.get("sharpen").filter(|p| !p.is_empty());
@@ -3742,7 +3759,7 @@ mod tests {
         let segs = build_segments(vec![c]);
         assert_eq!(segs.len(), 1, "one segment, not 20 steps");
         let Segment::Clip { fx, len, .. } = &segs[0] else { panic!() };
-        let look = look_filters(fx, &fx.motion, *len, 30, "c0");
+        let look = look_filters(fx, &fx.motion, *len, 30, "c0", 1.0);
         assert!(look.starts_with("sendcmd=c="), "commands ahead of the filters: {look}");
         // the filters start at the clip's first values
         assert!(look.contains("lutyuv@bcc0=y='clip((val-(maxval+1)/2)*1.0000+(maxval+1)/2+(0.0000)*maxval"), "{look}");
@@ -3794,6 +3811,39 @@ mod tests {
         let still = CensorSlot { style: 1.0, ..Default::default() };
         let (f, _) = censor_chain("0", 0, &still, &Keyframes::new(), 640, 360, 30, &on, "in").unwrap();
         assert!(f.contains("crop=160:90:240:134,gblur") && f.contains("overlay=240:134[cs0_0]"), "{f}");
+    }
+
+    /// Blur and pixelate cover the same share of the picture at any export
+    /// size. They were in export pixels: a 4K export blurred half as much of
+    /// the picture as a 1080p one, so a box that hid a face at 1080p could show
+    /// it at 4K. 1080p, and Create's 1080×1920, are what they always were.
+    #[test]
+    fn blur_and_pixelate_are_a_share_of_the_frame_not_export_pixels() {
+        assert_eq!(px_unit(1920, 1080), 1.0);
+        assert_eq!(px_unit(1080, 1920), 1.0);
+        assert_eq!(px_unit(3840, 2160), 2.0);
+        assert!((px_unit(1280, 720) - 2.0 / 3.0).abs() < 1e-9);
+
+        let fx = ClipFx { blur: 5.0, ..Default::default() };
+        let none = Keyframes::new();
+        let at_1080 = look_filters(&fx, &none, 4.0, 30, "c0", px_unit(1920, 1080));
+        let at_4k = look_filters(&fx, &none, 4.0, 30, "c0", px_unit(3840, 2160));
+        assert!(at_1080.contains("gblur=sigma=5.00,"), "{at_1080}");
+        assert!(at_4k.contains("gblur=sigma=10.00,"), "{at_4k}");
+
+        let on = BoxOn { local: "t", window: None, span: 4.0 };
+        let blur_box = CensorSlot { style: 1.0, w: 0.25, h: 0.25, strength: 0.5, ..Default::default() };
+        let (f, _) = censor_chain("0", 0, &blur_box, &none, 1920, 1080, 30, &on, "in").unwrap();
+        assert!(f.contains("gblur=sigma=33.0"), "{f}");
+        let (f, _) = censor_chain("0", 0, &blur_box, &none, 3840, 2160, 30, &on, "in").unwrap();
+        assert!(f.contains("gblur=sigma=66.0"), "{f}");
+
+        // a pixelate box comes out the same number of blocks across
+        let pixel_box = CensorSlot { style: 2.0, ..blur_box };
+        let (f, _) = censor_chain("0", 0, &pixel_box, &none, 1920, 1080, 30, &on, "in").unwrap();
+        assert!(f.contains("scale=21:12:flags=neighbor"), "{f}");
+        let (f, _) = censor_chain("0", 0, &pixel_box, &none, 3840, 2160, 30, &on, "in").unwrap();
+        assert!(f.contains("scale=21:12:flags=neighbor"), "{f}");
     }
 
     /// On a clip above V1 a box goes on the program, only while the clip is

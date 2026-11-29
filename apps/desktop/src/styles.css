@@ -764,7 +764,9 @@ button {
 }
 .create-stage .cs-bg {
   object-fit: cover;
-  filter: blur(24px) brightness(0.72);
+  /* export's sigma 24 (1080-line pixels) at the stage's size: --fx-px is set
+     on .create-stage. A bare 24px was ~3x too soft-looking on a small stage. */
+  filter: blur(calc(var(--fx-px, 1px) * 24)) brightness(0.72);
   transform: scale(1.1);
 }
 

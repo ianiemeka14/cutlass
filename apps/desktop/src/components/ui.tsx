@@ -279,7 +279,10 @@ export function fxStyle(clip: Clip | null, playhead: number): React.CSSPropertie
 
   return {
     transform: `translate(${px}%, ${py}%) scale(${scale}) scaleX(${flipX}) scaleY(${flipY}) rotate(${rot}deg)`,
-    filter: `brightness(${brightness}) contrast(${contrast}) saturate(${saturation}) hue-rotate(${hue + tempHue}deg) sepia(${sepia}) blur(${blur}px)`,
+    // blur in --fx-px: the screen size of one pixel of a 1080-line frame, set
+    // by Monitor on the picture. A bare `px` here was a fixed number of SCREEN
+    // pixels, so the player showed 2-3x the blur the export renders.
+    filter: `brightness(${brightness}) contrast(${contrast}) saturate(${saturation}) hue-rotate(${hue + tempHue}deg) sepia(${sepia}) blur(calc(var(--fx-px, 1px) * ${blur}))`,
     opacity,
   };
 }
