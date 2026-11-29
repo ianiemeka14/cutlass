@@ -1,0 +1,22 @@
+# What `railway up` (scripts/deploy-server.sh) must not upload, on top of
+# .gitignore, which it also respects. Since the repo moved to ianiemeka14 the
+# licence server deploys from this computer, not from GitHub, so the upload is
+# the working folder rather than a clean checkout.
+#
+# Private, never to leave this machine. installers/ holds the owner builds;
+# .gitignore already covers it, and it's named again here so no one edit to
+# one file can send them anywhere.
+installers/
+marketing/
+.env
+.env.*
+*.key
+*.keys
+
+# Not needed to build the server (mirrors .dockerignore).
+target/
+vendor/
+node_modules/
+dist/
+**/*.mp4
+**/*.db

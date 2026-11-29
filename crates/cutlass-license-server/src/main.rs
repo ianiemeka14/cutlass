@@ -543,6 +543,25 @@ fn signed_response(state: &AppState, hwid: &str, mut lease: Lease) -> Json<Lease
     Json(LeaseResp { lease: signed, status: lease.status, expires_at: lease.expires_at, days_left })
 }
 
+/// The commit this server was built from. A deploy from GitHub gets it from
+/// Railway (RAILWAY_GIT_COMMIT_SHA, passed on by the Dockerfile as
+/// CUTLASS_BUILD_SHA). A deploy from a computer with `railway up` carries no git
+/// information, so scripts/deploy-server.sh writes the commit to `.build-sha`
+/// and the Dockerfile copies it to /app/BUILD_SHA. Since the repo moved to
+/// ianiemeka14 (2026-11-28) every deploy is the second kind.
+fn build_sha() -> String {
+    std::env::var("CUTLASS_BUILD_SHA")
+        .ok()
+        .filter(|s| !s.is_empty() && s != "unknown")
+        .or_else(|| {
+            std::fs::read_to_string("/app/BUILD_SHA")
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+        })
+        .unwrap_or_else(|| "unknown".into())
+}
+
 // ── handlers ─────────────────────────────────────────────────────────
 async fn health(State(state): State<AppState>) -> impl IntoResponse {
     // The commit is here so a redeploy can be confirmed from outside. It used
@@ -556,7 +575,7 @@ async fn health(State(state): State<AppState>) -> impl IntoResponse {
     Json(serde_json::json!({
         "ok": true,
         "version": env!("CARGO_PKG_VERSION"),
-        "commit": std::env::var("CUTLASS_BUILD_SHA").unwrap_or_else(|_| "unknown".into()),
+        "commit": build_sha(),
         "db_on_volume": state.cfg.db_on_volume,
         "ai": {
             "anthropic_model": state.cfg.anthropic_model,

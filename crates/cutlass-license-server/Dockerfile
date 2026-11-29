@@ -9,6 +9,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential pkg-config ca-certificates libssl-dev && rm -rf /var/lib/apt/lists/*
 COPY . .
 RUN cargo build --release -p cutlass-license-server
+# The commit, for a deploy made with `railway up`, which has no git info:
+# scripts/deploy-server.sh writes .build-sha. Absent (a GitHub deploy), the
+# file says "unknown" and RAILWAY_GIT_COMMIT_SHA below is used instead.
+RUN cat .build-sha > BUILD_SHA 2>/dev/null || echo unknown > BUILD_SHA
 
 FROM debian:bookworm-slim
 # Railway sets this at build time; carried through so /health can report which
@@ -20,6 +24,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /src/target/release/cutlass-license-server /app/cutlass-license-server
+COPY --from=build /src/BUILD_SHA /app/BUILD_SHA
 # SQLite lives here; mount a persistent volume at /data (Railway: mount path
 # /data) so licenses survive redeploys. DON'T set CUTLASS_PORT — the platform
 # injects $PORT and the server binds it automatically.

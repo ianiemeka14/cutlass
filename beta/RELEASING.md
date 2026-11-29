@@ -308,3 +308,30 @@ unrestricted build and verifying perfectly on the way in.
 
 Authenticode on the owner build is fine and desirable: it is your own machine,
 and it means you don't fight SmartScreen on your own software.
+
+## The licence server deploys from this computer, not on push
+
+Since the repo moved to `ianiemeka14/cutlass` (2026-11-28), the Railway
+service has **no GitHub source**, so pushing never deploys the licence server.
+Railway's repo picker couldn't see the moved repo (the Railway login is linked
+to the Cutlass247 GitHub account), and connecting the wrong repo in its place
+once replaced the licence server with the landing page for an hour: no new
+trials, no purchases, no AI. It was rolled back from Railway's Deployments tab.
+
+When `crates/cutlass-license-server` (or `cutlass-license`) changes, deploy it
+yourself, after committing:
+
+```bash
+scripts/deploy-server.sh
+```
+
+It refuses uncommitted server changes, uploads the folder with `railway up`
+(minus `.gitignore` and `.railwayignore`, which keep the owner installers and
+the marketing drafts off it), and then waits until
+`https://cutlass-production.up.railway.app/health` reports the commit it
+deployed, with the database on the persistent volume. One-time setup is in the
+script's header.
+
+**If `/health` ever answers 200 with an empty body, the licence server isn't
+what's running.** Railway → the service → Deployments → the last good one →
+Rollback.
