@@ -1,8 +1,13 @@
-# Cutlass 0.2.9
+# Cutlass 0.2.10
 
 **Cut sharper. Own everything.**
 
 Windows 10/11 · 64-bit. Free 7-day trial, then **$49 once — yours forever.** No subscription, no watermark.
+
+## New in 0.2.10
+
+- **Blur in the player matches the export.** The player showed blur two to five times stronger than the export renders it, more so in a small window, so a clip came out sharper than it looked, and a face that looked hidden behind a blur box could still be recognisable in the file. Blur, blur boxes, pixelate boxes and Create's Blur bg now look the same in the player as in the export, at any window size.
+- **4K exports blur as much as 1080p.** A blur or pixelate box covered half as much of the picture in a 4K export as in a 1080p one, so a box that hid something at 1080p might not at 4K. They're now the same share of the picture at every resolution. 1080p exports, and Create's vertical clips, export exactly as before.
 
 ## New in 0.2.9
 
@@ -101,7 +106,7 @@ Windows 10/11 · 64-bit. Free 7-day trial, then **$49 once — yours forever.** 
 
 ## Download
 
-**Cutlass_0.2.9_x64-setup.exe** (Windows 10/11, 64-bit) — attached below.
+**Cutlass_0.2.10_x64-setup.exe** (Windows 10/11, 64-bit) — attached below.
 
 Code-signed: Windows shows the publisher as **Isaiah Aniemeka**. SmartScreen may warn on a new release while its reputation builds — **More info → Run anyway**.
 
