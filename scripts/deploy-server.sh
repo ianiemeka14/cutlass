@@ -26,10 +26,20 @@ URL="https://cutlass-production.up.railway.app"
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 
-command -v railway >/dev/null || {
-  echo "Railway's command-line tool isn't installed: npm install -g @railway/cli" >&2
-  exit 1
-}
+# npm's `railway` shortcut can be broken in Git Bash: on this PC a global npm
+# package named "node" puts a stub `node` beside the shortcuts, and they run
+# that instead of the real one. PowerShell's shortcut works. Fall back to the
+# program itself.
+RAILWAY="railway"
+if ! railway --version >/dev/null 2>&1; then
+  RAILWAY="$(npm root -g 2>/dev/null)/@railway/cli/bin/railway.exe"
+  [ -x "$RAILWAY" ] || {
+    echo "Railway's command-line tool isn't installed: npm install -g @railway/cli" >&2
+    exit 1
+  }
+fi
+railway() { "$RAILWAY" "$@"; }
+
 status="$(railway status 2>&1)" || {
   echo "Railway isn't signed in or linked here. Run: railway login, then railway link" >&2
   exit 1
