@@ -49,7 +49,7 @@ echo ""
 
 # What runs must be a commit, or /health can't say what's running and nobody
 # can tell later what a deploy contained.
-if ! git diff --quiet HEAD -- crates Cargo.toml Cargo.lock railway.toml; then
+if ! git diff --quiet HEAD -- crates Cargo.toml Cargo.lock .railway/railway.ts; then
   echo "The server's code has uncommitted changes. Commit them first." >&2
   exit 1
 fi
@@ -66,7 +66,8 @@ echo "$sha" > .build-sha
 trap 'rm -f .build-sha' EXIT
 
 # Uploads this folder (minus .gitignore and .railwayignore), builds it with
-# the Dockerfile railway.toml names, and streams the build until it's done.
+# the Dockerfile set in Railway (declared in .railway/railway.ts), and
+# streams the build until it's done.
 railway up --ci
 
 # The build finishing isn't the server answering: Railway health-checks the
