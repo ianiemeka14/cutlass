@@ -878,7 +878,7 @@ export function Inspector(p: {
           {!p.words ? (
             <div className="empty-state">
               {p.mode === "create"
-                ? "The transcript appears here once ✨ Find the best moments has read your clip."
+                ? "The transcript appears here once Find the best moments has read your clip."
                 : "Transcribe a clip from the Media panel to edit it as text."}
             </div>
           ) : (

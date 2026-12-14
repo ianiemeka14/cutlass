@@ -86,6 +86,8 @@ export function MediaPanel(p: {
   transcribeProgress: Record<string, number>;
   transcribeMode: "fast" | "private";
   onTranscribeMode: (m: "fast" | "private") => void;
+  /// false where the same choice is already on screen (Create's Best moments)
+  showTranscribeMode?: boolean;
   onImport: () => void;
   onTranscribe: (id: string) => void;
   onMediaPointerDown: (mediaId: string, e: React.PointerEvent) => void;
@@ -247,7 +249,7 @@ export function MediaPanel(p: {
               {p.busy ? "Importing…" : "+ Import media"}
             </button>
           </div>
-          {p.media.length > 0 && (
+          {p.media.length > 0 && p.showTranscribeMode !== false && (
             <div className="cf-row" style={{ padding: "0 2px 6px" }}>
               <span className="cf-lbl" title="Fast = cloud GPU (seconds); Private = on-device. Neither sends your video; finding the best moments sends the transcript either way.">
                 Transcribe

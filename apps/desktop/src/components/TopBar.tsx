@@ -1,4 +1,5 @@
-import { Kbd, Logo, MenuBarMenu, Segmented } from "./ui";
+import type { Theme } from "../theme";
+import { Logo, MenuBarMenu, Segmented } from "./ui";
 
 export type Mode = "create" | "studio";
 
@@ -30,11 +31,17 @@ export function TopBar(p: {
   onZoom: (dir: 1 | -1) => void;
   hasSelection: boolean;
   onFeedback: () => void;
+  theme: Theme;
+  onTheme: (t: Theme) => void;
 }) {
+  const nextTheme: Theme = p.theme === "dark" ? "light" : "dark";
   return (
     <header className="topbar">
-      <span className="logo" title="Cutlass">
-        <Logo size={22} />
+      <span className="brand" title="Cutlass">
+        <span className="brand-mark">
+          <Logo size={26} />
+        </span>
+        <span className="wordmark">Cutlass</span>
       </span>
       <nav className="menubar">
         <MenuBarMenu
@@ -82,6 +89,8 @@ export function TopBar(p: {
               label: p.mode === "create" ? "Switch to Studio" : "Switch to Create",
               onSelect: () => p.onMode(p.mode === "create" ? "studio" : "create"),
             },
+            { separator: true, label: "" },
+            { label: "Light theme", checked: p.theme === "light", onSelect: () => p.onTheme(nextTheme) },
           ]}
         />
         <MenuBarMenu
@@ -94,6 +103,17 @@ export function TopBar(p: {
         />
       </nav>
 
+      <div className="mode-switch">
+        <Segmented
+          options={[
+            { value: "create", label: "Create" },
+            { value: "studio", label: "Studio" },
+          ]}
+          value={p.mode}
+          onChange={p.onMode}
+        />
+      </div>
+
       <div className="title-block">
         <span className="project-name">{p.projectName}</span>
         <span className={`save-dot${p.dirty ? " dirty" : ""}`}>
@@ -102,14 +122,6 @@ export function TopBar(p: {
         {p.room && <span className="badge live">🔗 {p.room}</span>}
       </div>
 
-      <Segmented
-        options={[
-          { value: "create", label: "Create" },
-          { value: "studio", label: "Studio" },
-        ]}
-        value={p.mode}
-        onChange={p.onMode}
-      />
       {p.mode === "create" && (
         <button className="tool-btn wide" onClick={p.onImport}>
           + Import
@@ -131,13 +143,30 @@ export function TopBar(p: {
         </div>
       )}
       <button
+        className="theme-btn"
+        onClick={() => p.onTheme(nextTheme)}
+        aria-label={nextTheme === "light" ? "Switch to the light theme" : "Switch to the dark theme"}
+        title={nextTheme === "light" ? "Light theme" : "Dark theme"}
+      >
+        {p.theme === "dark" ? (
+          // a sun: what the button switches to
+          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <circle cx="12" cy="12" r="4.2" />
+            <path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" />
+          </svg>
+        ) : (
+          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+            <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />
+          </svg>
+        )}
+      </button>
+      <button
         className="export-btn"
         onClick={p.onExport}
         disabled={p.exporting !== null || !p.canEdit}
         title={p.mode === "create" ? "Export the clip in the shape you picked" : "Export the timeline…"}
       >
         {p.exporting !== null ? `Exporting ${Math.round(p.exporting * 100)}%` : "Export"}
-        {p.exporting === null && <Kbd>MP4</Kbd>}
       </button>
     </header>
   );

@@ -287,6 +287,52 @@ export const RESOLUTIONS: Resolution[] = [
   { label: "4K", w: 3840, h: 2160 },
 ];
 
+/// The two colours the Create stage glows with: the average of the left and
+/// right halves of the frame, pushed to a clear, mid-bright version of the
+/// same hue so a dim or washed-out frame still lights the stage. Null when the
+/// frame can't be read (it never throws: the glow is decoration).
+function sampleGlow(img: HTMLImageElement): { a: string; b: string } | null {
+  try {
+    const c = document.createElement("canvas");
+    c.width = 8;
+    c.height = 8;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    if (!g) return null;
+    g.drawImage(img, 0, 0, 8, 8);
+    const d = g.getImageData(0, 0, 8, 8).data;
+    const half = (x0: number) => {
+      let r = 0, gg = 0, b = 0;
+      for (let y = 0; y < 8; y++)
+        for (let x = x0; x < x0 + 4; x++) {
+          const i = (y * 8 + x) * 4;
+          r += d[i];
+          gg += d[i + 1];
+          b += d[i + 2];
+        }
+      return vivid(r / 32, gg / 32, b / 32);
+    };
+    return { a: half(0), b: half(4) };
+  } catch {
+    return null;
+  }
+}
+
+function vivid(r: number, g: number, b: number): string {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  let h = 0, s = 0;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    h *= 60;
+  }
+  const sat = Math.min(0.85, s * 1.5 + 0.12);
+  const lum = Math.min(0.62, Math.max(0.45, l * 1.25));
+  return `hsl(${Math.round(h)} ${Math.round(sat * 100)}% ${Math.round(lum * 100)}%)`;
+}
+
 export function Monitor(p: {
   layers: {
     key: string;
@@ -320,9 +366,42 @@ export function Monitor(p: {
   /// them: one is a state to explain, the other is someone who has just opened
   /// Cutlass for the first time and needs to know what to do.
   noMedia?: boolean;
+  /// Create: the shape picker above the picture, and the dock below it
+  stageTop?: ReactNode;
+  stageDock?: ReactNode;
 }) {
   const [safe, setSafe] = useState(false);
   const frameRef = useRef<HTMLDivElement>(null);
+
+  // Create's ambient glow: the stage behind the picture takes the frame's own
+  // colours. Sampled at most every 400 ms, so playback doesn't decode every
+  // frame twice; the colours ease between samples (CSS), so it breathes
+  // rather than flickers.
+  const glowSrc = p.format && p.layers.length ? p.layers[p.layers.length - 1].src : null;
+  const [glow, setGlow] = useState<{ a: string; b: string } | null>(null);
+  const glowAt = useRef(0);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true; // StrictMode mounts twice: the first cleanup ran
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (!glowSrc) return;
+    const t = window.setTimeout(() => {
+      glowAt.current = performance.now();
+      const img = new Image();
+      // Not cancelled when the frame moves on: during playback the source
+      // changes every frame, and cancelling would mean it never lands.
+      img.onload = () => {
+        const g = alive.current ? sampleGlow(img) : null;
+        if (g) setGlow(g);
+      };
+      img.src = glowSrc;
+    }, Math.max(0, 400 - (performance.now() - glowAt.current)));
+    return () => window.clearTimeout(t);
+  }, [glowSrc]);
 
   // Track the frame's pixel size so the Create preview can fit the chosen
   // output shape exactly — max-width/max-height alone break the aspect ratio
@@ -408,8 +487,59 @@ export function Monitor(p: {
     return { ...l.style, filter: `${l.style?.filter ?? ""} url(#${sharpenId(i)})`.trim() };
   };
 
+  const playControls = (
+    <>
+      <IconButton label="Jump to start" hint="Home" onClick={() => p.onSeek(0)}>
+        ⏮
+      </IconButton>
+      <IconButton
+        label={p.playing ? "Pause" : "Play"}
+        hint="Space"
+        onClick={p.onTogglePlay}
+        disabled={!p.canPlay}
+        active={p.playing}
+      >
+        {p.playing ? "❚❚" : "▶"}
+      </IconButton>
+      <IconButton label="Jump to end" hint="End" onClick={() => p.onSeek(p.contentEnd)}>
+        ⏭
+      </IconButton>
+      <span className="tc" title="Playhead timecode">
+        {formatTC(p.playhead)}
+      </span>
+    </>
+  );
+  const viewTools = (
+    <>
+      <IconButton label="Safe margins" active={safe} onClick={() => setSafe((s) => !s)}>
+        ⛶
+      </IconButton>
+      <IconButton label="Fullscreen" onClick={() => frameRef.current?.requestFullscreen?.().catch(() => {})}>
+        ⤢
+      </IconButton>
+    </>
+  );
+
   return (
-    <section className="monitor">
+    <section
+      className={`monitor${p.format ? " has-stage" : ""}`}
+      style={
+        p.format && glow
+          ? ({ ["--glow-a" as string]: glow.a, ["--glow-b" as string]: glow.b } as React.CSSProperties)
+          : undefined
+      }
+    >
+      {/* Create: one bar above the picture, playback | shape | view. Create
+          has no resolution to pick (the shape sets it), so no transport row
+          is spent under the dock: on a 720-line screen it cost the picture
+          a third of its height. */}
+      {p.stageTop && (
+        <div className="stage-top">
+          <div className="st-side">{playControls}</div>
+          {p.stageTop}
+          <div className="st-side end">{viewTools}</div>
+        </div>
+      )}
       <div className="monitor-frame" ref={frameRef}>
         {sharpenDefs}
         {p.layers.length ? (
@@ -519,48 +649,26 @@ export function Monitor(p: {
           </>
         )}
       </div>
-      <div className="transport">
-        <IconButton label="Jump to start" hint="Home" onClick={() => p.onSeek(0)}>
-          ⏮
-        </IconButton>
-        <IconButton
-          label={p.playing ? "Pause" : "Play"}
-          hint="Space"
-          onClick={p.onTogglePlay}
-          disabled={!p.canPlay}
-          active={p.playing}
-        >
-          {p.playing ? "❚❚" : "▶"}
-        </IconButton>
-        <IconButton label="Jump to end" hint="End" onClick={() => p.onSeek(p.contentEnd)}>
-          ⏭
-        </IconButton>
-        <span className="tc" title="Playhead timecode">
-          {formatTC(p.playhead)}
-        </span>
-        <span className="spacer" />
-        <select
-          className="res-select"
-          title="Export resolution"
-          value={p.resolution.label}
-          onChange={(e) =>
-            p.onResolution(RESOLUTIONS.find((r) => r.label === e.target.value) ?? RESOLUTIONS[1])
-          }
-        >
-          {RESOLUTIONS.map((r) => (
-            <option key={r.label}>{r.label}</option>
-          ))}
-        </select>
-        <IconButton label="Safe margins" active={safe} onClick={() => setSafe((s) => !s)}>
-          ⛶
-        </IconButton>
-        <IconButton
-          label="Fullscreen"
-          onClick={() => frameRef.current?.requestFullscreen?.().catch(() => {})}
-        >
-          ⤢
-        </IconButton>
-      </div>
+      {p.stageDock && <div className="stage-dock">{p.stageDock}</div>}
+      {p.stageTop ? null : (
+        <div className="transport">
+          {playControls}
+          <span className="spacer" />
+          <select
+            className="res-select"
+            title="Export resolution"
+            value={p.resolution.label}
+            onChange={(e) =>
+              p.onResolution(RESOLUTIONS.find((r) => r.label === e.target.value) ?? RESOLUTIONS[1])
+            }
+          >
+            {RESOLUTIONS.map((r) => (
+              <option key={r.label}>{r.label}</option>
+            ))}
+          </select>
+          {viewTools}
+        </div>
+      )}
     </section>
   );
 }

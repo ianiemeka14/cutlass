@@ -103,6 +103,9 @@ import { Mode, TopBar } from "./components/TopBar";
 import { MediaPanel } from "./components/MediaPanel";
 import { Monitor, RESOLUTIONS, Resolution, CensorItem } from "./components/Monitor";
 import { ClipFormat, CLIP_FORMATS, ClipFormatDef, ShortSeg } from "./components/ClipFormat";
+import { ClipDock, ShapePicker } from "./components/StageControls";
+import { RecordingMap } from "./components/RecordingMap";
+import { applyTheme, readTheme, Theme } from "./theme";
 import { Inspector } from "./components/Inspector";
 import { ExportDialog } from "./components/ExportDialog";
 import { PPS_MAX, PPS_MIN, TRACK_H, Timeline, TrackCtl } from "./components/Timeline";
@@ -362,13 +365,20 @@ export default function App() {
   const [markers, setMarkers] = useState<number[]>([]);
   const [resolution, setResolution] = useState<Resolution>(RESOLUTIONS[1]);
   const [trackCtl, setTrackCtl] = useState<Record<string, TrackCtl>>({});
-  const [leftW, setLeftW] = useState(268);
+  const [leftW, setLeftW] = useState(300);
   const [rightW, setRightW] = useState(316);
-  const [tlH, setTlH] = useState(280);
+  // Per mode: Create's timeline holds one clip, and gives its height to the
+  // picture and the recording map; Studio's holds the whole edit.
+  const [tlHByMode, setTlHByMode] = useState<Record<Mode, number>>({ create: 150, studio: 280 });
+  const tlH = tlHByMode[mode];
+  const setTlH = (f: (h: number) => number) => setTlHByMode((m) => ({ ...m, [mode]: f(m[mode]) }));
 
   // ── Create-tab clip maker ───────────────────────────────────────────
   // Output shape + how footage fills it; drives the monitor preview and export.
   const [clipFormat, setClipFormat] = useState<ClipFormatDef>(CLIP_FORMATS[0]);
+  // Light or dark; main.tsx applied the stored one before the first paint.
+  const [theme, setTheme] = useState<Theme>(readTheme);
+  useEffect(() => applyTheme(theme), [theme]);
   const [clipReframe, setClipReframe] = useState<"fill" | "blur">("fill");
   const [clipReframeX, setClipReframeX] = useState(0.5);
   // media id waiting on its transcript before the AI moment-finder can run
@@ -2956,7 +2966,7 @@ export default function App() {
   const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
   return (
-    <div className="app">
+    <div className={`app ${mode}`}>
       <TopBar
         projectName={project.name}
         dirty={dirty}
@@ -2988,6 +2998,8 @@ export default function App() {
         }
         hasSelection={selected !== null}
         onFeedback={() => setFeedbackOpen(true)}
+        theme={theme}
+        onTheme={setTheme}
       />
 
       {busy && <div className="notice">{busy}</div>}
@@ -3076,13 +3088,8 @@ export default function App() {
         >
           {mode === "create" && (
             <ClipFormat
-              format={clipFormat}
-              onFormat={setClipFormat}
-              reframe={clipReframe}
-              onReframe={setClipReframe}
-              reframeX={clipReframeX}
-              onReframeX={setClipReframeX}
               hasClip={createClip !== null}
+              sourceDur={createDur}
               transcribing={createClip !== null && transcribing === createClip.media}
               transcribePct={createClip ? transcribeProgress[createClip.media] ?? 0 : 0}
               transcribeEta={
@@ -3093,13 +3100,9 @@ export default function App() {
               aiFinding={aiFinding}
               transcribeMode={transcribeMode}
               onTranscribeMode={chooseTranscribeMode}
-              captionsOn={captionsOn}
-              onToggleCaptions={onToggleCaptions}
               usage={usage}
               onBuyCredits={onBuyCredits}
               onFindHighlights={onFindHighlights}
-              exporting={exportModal?.phase === "running"}
-              onExport={exportClip}
               canSplit={createClip !== null && createDur > 75}
               shorts={shorts}
               shortsOffline={shortsOffline}
@@ -3115,6 +3118,8 @@ export default function App() {
             transcribeProgress={transcribeProgress}
             transcribeMode={transcribeMode}
             onTranscribeMode={chooseTranscribeMode}
+            // Create has it in Best moments, beside the button it affects
+            showTranscribeMode={mode === "studio"}
             onImport={doImport}
             onTranscribe={(id) => doTranscribe(id, transcribeMode === "fast")}
             onMediaPointerDown={onMediaPointerDown}
@@ -3161,6 +3166,25 @@ export default function App() {
                   panX: panHorizontal,
                 }
               : null
+          }
+          stageTop={mode === "create" ? <ShapePicker format={clipFormat} onFormat={setClipFormat} /> : undefined}
+          stageDock={
+            // only once there's a clip: on first launch it was a disabled
+            // Export under "Drop a video here"
+            mode === "create" && createClip ? (
+              <ClipDock
+                formatLabel={clipFormat.label}
+                reframe={clipReframe}
+                onReframe={setClipReframe}
+                reframeX={clipReframeX}
+                onReframeX={setClipReframeX}
+                captionsOn={captionsOn}
+                onToggleCaptions={onToggleCaptions}
+                hasClip={createClip !== null}
+                exporting={exportModal?.phase === "running"}
+                onExport={exportClip}
+              />
+            ) : undefined
           }
           titleOverlay={titleOverlay}
           noMedia={Object.keys(media).length === 0}
@@ -3230,12 +3254,24 @@ export default function App() {
         </div>
       </main>
 
+      {mode === "create" && createClip && media[createClip.media] && (
+        <RecordingMap
+          duration={createDur}
+          waveform={media[createClip.media].waveform}
+          shorts={shorts}
+          active={activeShort}
+          srcPlayhead={underPlayhead && underPlayhead.media.id === createClip.media ? underPlayhead.srcT : null}
+          onPick={onPickShort}
+        />
+      )}
       <Resizer
         direction="v"
         onDelta={(d) => {
           // grow only into what the stage has above its minimum
-          const max = Math.max(180, Math.min(760, sizeOf(".timeline", "h") + roomIn(".workspace", "h")));
-          setTlH((h) => clamp(Math.min(h, max) - d, 180, max));
+          // Create's holds one clip; Studio's needs room for its track heads
+          const min = mode === "create" ? 130 : 180;
+          const max = Math.max(min, Math.min(760, sizeOf(".timeline", "h") + roomIn(".workspace", "h")));
+          setTlH((h) => clamp(Math.min(h, max) - d, min, max));
         }}
       />
       <Timeline
