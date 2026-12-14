@@ -1,6 +1,6 @@
 import { ReactNode, useCallback, useEffect, useState } from "react";
 import { licenseStatus, licenseRedeem, openCheckout, LicenseInfo } from "../ipc";
-import { useEscape } from "./ui";
+import { Logo, useEscape } from "./ui";
 
 /// Wraps the whole app: verifies entitlement on launch, shows a trial
 /// countdown while active, and blocks the editor behind a paywall once the
@@ -70,20 +70,13 @@ export function LicenseGate({ children }: { children: ReactNode }) {
   return <LockScreen info={lic} onRecheck={check} onUpgraded={setInfo} />;
 }
 
+/// The app's mark on its badge — the same in both themes, since its white
+/// play triangle would vanish on the light card without it.
 function Blade() {
   return (
-    <svg width="46" height="46" viewBox="0 0 256 256" aria-hidden>
-      <defs>
-        <linearGradient id="lgb" x1="0" y1="1" x2="1" y2="0">
-          <stop offset="0" stopColor="#c8941f" />
-          <stop offset=".5" stopColor="#f6d06c" />
-          <stop offset="1" stopColor="#c8941f" />
-        </linearGradient>
-      </defs>
-      <polygon points="93,173 93,189 189,133 153.6,112.4" fill="#d9dde3" />
-      <polygon points="83,67 83,163 143.6,102.4" fill="#fff" />
-      <line x1="58" y1="198" x2="198" y2="58" stroke="url(#lgb)" strokeWidth="12" strokeLinecap="round" />
-    </svg>
+    <span className="lic-mark" aria-hidden>
+      <Logo size={46} />
+    </span>
   );
 }
 
@@ -166,9 +159,12 @@ function LockScreen({
           </>
         )}
 
-        <div className="lic-machine" title="Your machine ID (share with support for help)">
-          Machine ID: <code>{info.machine_id}</code>
-        </div>
+        {/* the key box below already shows it; printing it twice read as two different IDs */}
+        {offline && (
+          <div className="lic-machine" title="Your machine ID (share with support for help)">
+            Machine ID: <code>{info.machine_id}</code>
+          </div>
+        )}
       </div>
     </div>
   );

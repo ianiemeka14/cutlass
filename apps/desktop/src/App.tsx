@@ -3331,6 +3331,18 @@ export default function App() {
           <div
             className="ctx-menu"
             style={{ left: ctxMenu.x, top: ctxMenu.y }}
+            // The timeline sits at the bottom of the window, so a menu opened
+            // at the cursor ran off the screen for every track but the top
+            // one. Open upward when there is no room below, as Windows does,
+            // and keep it inside the right edge. Runs before paint: no jump.
+            ref={(el) => {
+              if (!el) return;
+              const r = el.getBoundingClientRect();
+              const room = window.innerHeight - 8;
+              const top = ctxMenu.y + r.height > room ? Math.max(8, ctxMenu.y - r.height) : ctxMenu.y;
+              el.style.top = `${top}px`;
+              el.style.left = `${Math.max(8, Math.min(ctxMenu.x, window.innerWidth - r.width - 8))}px`;
+            }}
             onPointerDown={(e) => e.stopPropagation()}
           >
             <button
@@ -3349,7 +3361,7 @@ export default function App() {
                 setCtxMenu(null);
               }}
             >
-              Ripple delete{selectedIds.length > 1 ? ` ${selectedIds.length} clips` : ""}
+              Delete{selectedIds.length > 1 ? ` ${selectedIds.length} clips` : ""} and close gap
             </button>
             <button
               className="ctx-item"
@@ -3438,7 +3450,7 @@ export default function App() {
             )}
             {exportModal.phase === "done" && (
               <>
-                <div className="modal-title">Export complete ✓</div>
+                <div className="modal-title">Export complete</div>
                 <div className="export-path" title={exportModal.path}>
                   {exportModal.path}
                 </div>

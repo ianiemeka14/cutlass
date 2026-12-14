@@ -185,7 +185,7 @@ export function ExportDialog(p: {
             </select>
             {!!p.sourceHeight && res.h > p.sourceHeight && (
               <span className="ex-warn">
-                ⚠ Your footage is {p.sourceHeight}p. Exporting at {res.h}p can’t add
+                Your footage is {p.sourceHeight}p. Exporting at {res.h}p can’t add
                 detail — it looks softer and the file gets much bigger. {p.sourceHeight}p
                 is the sharper choice.
               </span>
@@ -233,7 +233,7 @@ export function ExportDialog(p: {
         </div>
         {taken && (
           <div className="export-taken">
-            ⚠ A file with this name is already there. Exporting will replace it — change the
+            A file with this name is already there. Exporting will replace it — change the
             name to keep both.
           </div>
         )}

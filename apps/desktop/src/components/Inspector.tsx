@@ -655,9 +655,9 @@ function MusicRemovalControl(p: {
             Removing music… {Math.round(p.pct as number)}%{p.eta ? ` · ${p.eta}` : ""}
           </>
         ) : p.removed ? (
-          <>♪ Music removed — click to restore</>
+          <>Music removed — click to restore</>
         ) : (
-          <>♪ Remove background music</>
+          <>Remove background music</>
         )}
       </button>
       {!working && !p.removed && p.clipLen > 60 && (
@@ -880,7 +880,7 @@ export function Inspector(p: {
           ) : (
             <>
               <div className="transcript-hint">
-                {p.transcriptMediaName} · click = seek · shift-click = range
+                {p.transcriptMediaName} · click a word to jump to it, shift-click to select
               </div>
               <div className="words">
                 {p.words.map((w, i) => {
@@ -898,7 +898,7 @@ export function Inspector(p: {
               </div>
               {p.wordSel && (
                 <button className="danger-btn" onClick={p.onCutSelection}>
-                  ✂ Cut {Math.abs(p.wordSel.b - p.wordSel.a) + 1} word
+                  Cut {Math.abs(p.wordSel.b - p.wordSel.a) + 1} word
                   {p.wordSel.a === p.wordSel.b ? "" : "s"} from video
                 </button>
               )}
@@ -906,13 +906,13 @@ export function Inspector(p: {
                 <div className="smart-cuts">
                   {p.smartCuts.fillers.length > 0 && (
                     <button className="smart-btn" onClick={() => p.onCutRanges(p.smartCuts!.fillers)}>
-                      ✂ {p.smartCuts.fillers.length} filler word
+                      Cut {p.smartCuts.fillers.length} filler word
                       {p.smartCuts.fillers.length === 1 ? "" : "s"}
                     </button>
                   )}
                   {p.smartCuts.silences.length > 0 && (
                     <button className="smart-btn" onClick={() => p.onCutRanges(p.smartCuts!.silences)}>
-                      ✂ {p.smartCuts.silences.length} silence
+                      Cut {p.smartCuts.silences.length} silence
                       {p.smartCuts.silences.length === 1 ? "" : "s"} (≥{p.silenceGapS}s)
                     </button>
                   )}

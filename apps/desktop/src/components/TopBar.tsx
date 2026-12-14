@@ -66,13 +66,13 @@ export function TopBar(p: {
             { label: "Add title at playhead", onSelect: p.onAddTitle },
             { label: "Split at playhead", hint: "S", onSelect: p.onSplit },
             {
-              label: "Delete clip (lift)",
+              label: "Delete clip",
               hint: "Del",
               disabled: !p.hasSelection,
               onSelect: () => p.onDeleteSel(false),
             },
             {
-              label: "Ripple delete clip",
+              label: "Delete clip and close gap",
               hint: "Shift+Del",
               disabled: !p.hasSelection,
               onSelect: () => p.onDeleteSel(true),
@@ -119,7 +119,7 @@ export function TopBar(p: {
         <span className={`save-dot${p.dirty ? " dirty" : ""}`}>
           {p.dirty ? "● Unsaved" : "Saved"}
         </span>
-        {p.room && <span className="badge live">🔗 {p.room}</span>}
+        {p.room && <span className="badge live">Live · {p.room}</span>}
       </div>
 
       {p.mode === "create" && (
@@ -129,11 +129,17 @@ export function TopBar(p: {
       )}
       {p.mode === "studio" && (
         <div className="topbar-actions">
-          <button className="tool-btn" title="Undo (Ctrl+Z)" onClick={p.onUndo}>
-            ↩
+          <button className="tool-btn" title="Undo (Ctrl+Z)" aria-label="Undo" onClick={p.onUndo}>
+            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M9 14 4 9l5-5" />
+              <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+            </svg>
           </button>
-          <button className="tool-btn" title="Redo (Ctrl+Y)" onClick={p.onRedo}>
-            ↪
+          <button className="tool-btn" title="Redo (Ctrl+Y)" aria-label="Redo" onClick={p.onRedo}>
+            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m15 14 5-5-5-5" />
+              <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
+            </svg>
           </button>
           {!p.room && p.collabAvailable && (
             <button className="tool-btn wide" onClick={p.onCollab} disabled={!p.inTauri}>

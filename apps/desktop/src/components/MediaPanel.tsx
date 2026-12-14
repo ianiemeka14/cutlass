@@ -144,7 +144,7 @@ export function MediaPanel(p: {
               }
               onClick={p.onGenerateCaptions}
             >
-              ✨ Generate captions from transcript
+              Generate captions from transcript
             </button>
             {!p.captionsReady && (
               <div className="fx-lib-note">Transcribe a clip first to enable captions.</div>
