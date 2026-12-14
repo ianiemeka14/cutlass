@@ -1,8 +1,16 @@
-# Cutlass 0.2.10
+# Cutlass 0.2.11
 
 **Cut sharper. Own everything.**
 
 Windows 10/11 · 64-bit. Free 7-day trial, then **$49 once — yours forever.** No subscription, no watermark.
+
+## New in 0.2.11
+
+- **A new look, and a Light theme.** Cutlass has been redesigned from top to bottom: steel controls, plain names for things ("Video", "Audio", "Delete and close gap" instead of V1, A1 and "ripple delete"), and a picture that glows softly with its own colours. Switch between Dark and Light with the sun/moon button at the top, or View → Light theme. The picture area stays dark in both, so colours look the same either way.
+- **Create is laid out around the picture.** The shape picker sits above it, and Fit, Keep in frame, Captions and Export sit right below it. A map of the whole recording shows where the best moments are.
+- **Studio's timeline has Split and Delete and close gap buttons**, and the playhead shows the time on the ruler.
+- **The transcript wraps.** It used to run on one line off the side of the panel, so most of it was hidden. It now wraps to fit, and every word can be clicked.
+- **The right-click menu on the timeline stays on screen.** It used to open below the cursor and run off the bottom of the window for every track but the top one. It now opens upward when there's no room below.
 
 ## New in 0.2.10
 
@@ -106,7 +114,7 @@ Windows 10/11 · 64-bit. Free 7-day trial, then **$49 once — yours forever.** 
 
 ## Download
 
-**Cutlass_0.2.10_x64-setup.exe** (Windows 10/11, 64-bit) — attached below.
+**Cutlass_0.2.11_x64-setup.exe** (Windows 10/11, 64-bit) — attached below.
 
 Code-signed: Windows shows the publisher as **Isaiah Aniemeka**. SmartScreen may warn on a new release while its reputation builds — **More info → Run anyway**.
 
