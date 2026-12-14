@@ -50,6 +50,10 @@
   --seg-on-ink: #ffffff;
   --seg-on-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
   --wave: #353b44;
+  /* sound drawn on clips: steel, so gold stays for the playhead and the
+     selection */
+  --clip-wave: rgba(207, 214, 222, 0.5);
+  --clip-edge: rgba(255, 255, 255, 0.14);
   --ui: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
   --radius: 8px;
   --speed: 160ms;
@@ -88,6 +92,8 @@
   --seg-on-ink: #0f1216;
   --seg-on-shadow: 0 1px 2px rgba(15, 18, 22, 0.12), 0 0 0 1px rgba(15, 18, 22, 0.04);
   --wave: #c9cfd6;
+  --clip-wave: rgba(70, 80, 92, 0.45);
+  --clip-edge: rgba(15, 18, 22, 0.18);
   --shadow: 0 8px 24px rgba(15, 18, 22, 0.14);
 }
 
@@ -617,8 +623,8 @@ button {
 }
 
 .primary-btn:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--border-hover);
+  background: var(--panel-3);
 }
 
 .empty-state {
@@ -705,8 +711,8 @@ button {
 }
 
 .bin-thumb {
-  border-left: 3px solid;
-  border-radius: 4px;
+  border: 1px solid var(--border-2);
+  border-radius: 7px;
   overflow: hidden;
   flex: none;
 }
@@ -818,8 +824,11 @@ button {
   max-width: 94%;
   max-height: 92%;
   overflow: hidden;
-  border-radius: 4px;
-  box-shadow: var(--shadow);
+  border-radius: 10px;
+  box-shadow:
+    0 30px 110px color-mix(in srgb, var(--glow-a) 28%, transparent),
+    0 0 0 1px rgba(255, 255, 255, 0.07),
+    0 14px 40px rgba(0, 0, 0, 0.5);
 }
 .monitor-layers img,
 .monitor-layers canvas {
@@ -889,7 +898,7 @@ button {
   inherits: true;
   initial-value: #3a3f47;
 }
-.monitor.has-stage {
+.monitor.glow {
   background:
     radial-gradient(34% 48% at 45% 46%, color-mix(in srgb, var(--glow-a) 26%, transparent), transparent 72%),
     radial-gradient(28% 38% at 57% 60%, color-mix(in srgb, var(--glow-b) 26%, transparent), transparent 72%),
@@ -897,7 +906,7 @@ button {
   transition: --glow-a 900ms ease, --glow-b 900ms ease;
 }
 @media (prefers-reduced-motion: reduce) {
-  .monitor.has-stage {
+  .monitor.glow {
     transition: none;
   }
 }
@@ -907,7 +916,8 @@ button {
    (in Light, "Drop a video here" was dark text on the dark well). */
 .monitor-frame,
 .stage-top,
-.stage-dock {
+.stage-dock,
+.transport {
   --text: #eef1f4;
   --muted: #8c939d;
   --panel-2: #131518;
@@ -1185,6 +1195,13 @@ button {
   }
   .stage-dock {
     padding-bottom: 6px;
+  }
+  .transport {
+    padding: 2px 14px 6px;
+  }
+  .transport .play-btn {
+    width: 34px;
+    height: 34px;
   }
   .rec-map {
     padding: 6px 18px 8px;
@@ -1496,16 +1513,84 @@ button {
   border-style: dashed;
 }
 
+/* Studio: on the well under the picture. Time | play | view, with play
+   centred on the picture; the monitor's min-width keeps it on one line. */
 .transport {
-  display: flex;
-  /* the monitor's min-width keeps this on one line; wrapping is the backstop
-     so a control can never be pushed sideways into the next panel */
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: 4px 6px;
-  padding: 6px 12px;
-  background: var(--panel);
-  border-top: 1px solid var(--border);
+  gap: 8px;
+  padding: 4px 14px 10px;
+  color: var(--text);
+}
+.tr-time {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.tc.tc-big {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  margin-left: 0;
+  color: var(--text);
+}
+.tc-total {
+  font: 500 12px var(--display);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.tr-play {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tr-view {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+/* below ~470px the timecode drops its total, then play moves left */
+@container monitor (max-width: 470px) {
+  .tc-total {
+    display: none;
+  }
+  .tc.tc-big {
+    font-size: 16px;
+  }
+}
+.play-btn {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--primary-bg);
+  color: var(--primary-ink);
+  box-shadow: var(--primary-shadow);
+  cursor: pointer;
+}
+.play-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+.play-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+  box-shadow: none;
+}
+/* Create's bar above the picture is a single row of small controls */
+.stage-top .play-btn {
+  width: 30px;
+  height: 30px;
+  margin: 0 2px;
+}
+.stage-top .play-btn svg {
+  width: 11px;
+  height: 11px;
 }
 
 .tc {
@@ -1522,8 +1607,8 @@ button {
   background: var(--panel-2);
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 4px 8px;
+  border-radius: 8px;
+  padding: 5px 8px;
   font-family: inherit;
   cursor: pointer;
 }
@@ -1538,12 +1623,11 @@ button {
 }
 
 .insp-header {
+  font-family: var(--display);
   font-weight: 600;
-  padding: 8px 10px;
-  background: var(--panel-2);
-  border-left: 3px solid;
-  border-radius: 5px;
-  word-break: break-all;
+  font-size: 17px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
 .field-grid {
@@ -1562,9 +1646,7 @@ button {
 }
 
 .field span {
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -1600,7 +1682,7 @@ button {
   display: inline-block;
   width: 72px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .monitor-frame img {
@@ -1608,11 +1690,9 @@ button {
 }
 
 .fx-heading {
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
   border-top: 1px solid var(--border);
   padding-top: 12px;
   margin-top: 2px;
@@ -1631,9 +1711,8 @@ button {
 }
 
 .fx-group-title {
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
+  font-size: 12px;
+  font-weight: 600;
   color: var(--muted);
 }
 
@@ -1897,19 +1976,55 @@ button {
 .tl-toolbar {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 5px 12px;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 12px;
   border-bottom: 1px solid var(--border);
-  background: var(--panel-2);
+  background: var(--panel);
+}
+.tl-tool {
+  height: 30px;
+  padding: 0 11px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tl-tool:hover:not(:disabled) {
+  background: var(--panel-3);
+  border-color: var(--border-2);
+}
+.tl-tool:disabled {
+  color: var(--muted);
+  opacity: 0.55;
+  cursor: default;
+}
+.tl-sep {
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  background: var(--border-2);
 }
 
 .tl-hint {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .tl-zoom-label {
-  font-size: 11px;
+  display: inline-flex;
+  color: var(--muted);
 }
 
 .zoom-slider {
@@ -1925,9 +2040,9 @@ button {
 
 .track-heads {
   flex: none;
-  width: 146px;
+  width: 156px;
   border-right: 1px solid var(--border);
-  background: var(--panel-2);
+  background: var(--panel);
   /* scrolls in lockstep with the lanes (driven from JS); hidden so it
      shows no scrollbar of its own but still accepts a scrollTop */
   overflow: hidden;
@@ -1950,68 +2065,74 @@ button {
   position: sticky;
   top: 0;
   z-index: 2;
-  background: var(--panel-2);
+  background: var(--panel);
 }
 
 .add-track-btn {
-  background: var(--panel-3);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  font-size: 10px;
-  font-weight: 700;
-  color: var(--text);
+  background: transparent;
+  border: 1px dashed var(--border-2);
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
   padding: 2px 7px;
   cursor: pointer;
 }
 .add-track-btn:hover:not(:disabled) {
-  background: var(--accent);
-  color: var(--accent-ink);
+  color: var(--text);
+  border-color: var(--border-hover);
 }
 .add-track-btn:disabled {
   opacity: 0.35;
   cursor: not-allowed;
 }
 
-.track-head.audio .track-name {
-  color: hsl(150 45% 55%);
-}
 .lane-audio {
-  background: rgba(40, 100, 78, 0.07);
+  background: color-mix(in srgb, var(--text) 2%, transparent);
 }
 .clip.audio-clip .clip-strip {
   display: none;
 }
 
 .track-name {
-  font-weight: 700;
-  font-size: 11px;
-  color: var(--muted);
-  width: 22px;
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--text);
+  width: 58px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .track-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
   background: transparent;
   border: none;
   border-radius: 5px;
-  font-size: 11px;
-  padding: 3px 4px;
+  color: var(--muted);
+  padding: 0;
   cursor: pointer;
-  opacity: 0.5;
+  opacity: 0.6;
 }
 
 .track-btn:hover {
   background: var(--panel-3);
-  opacity: 0.9;
+  color: var(--text);
+  opacity: 1;
 }
 
+/* locked, muted or hidden: gold, so a silenced track can't be missed */
 .track-btn.on {
   opacity: 1;
-  background: var(--panel-3);
+  color: var(--accent-text);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
 .track-btn.remove {
   margin-left: auto; /* push to the far edge of the header */
-  font-size: 10px;
 }
 .track-btn.remove:hover {
   background: #b13b3b;
@@ -2039,7 +2160,7 @@ button {
   border-bottom: 1px solid var(--border);
   cursor: col-resize;
   touch-action: none;
-  background: var(--panel-2);
+  background: var(--panel);
 }
 
 .tick {
@@ -2054,9 +2175,26 @@ button {
   position: absolute;
   top: -15px;
   left: 4px;
-  font-size: 9.5px;
+  font: 500 11px var(--display);
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
-  font-family: Consolas, monospace;
+}
+
+/* the playhead's time, on the ruler above its line */
+.ruler-now {
+  position: absolute;
+  top: 5px;
+  transform: translateX(-50%);
+  padding: 1px 7px;
+  border-radius: 5px;
+  font: 700 11px var(--display);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: #0b0c0e;
+  background: linear-gradient(180deg, #f7f9fb, #a8b0b9);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  z-index: 4;
 }
 
 .marker {
@@ -2158,10 +2296,9 @@ button {
   position: absolute;
   top: 5px;
   bottom: 5px;
-  border-radius: 6px;
+  border-radius: 8px;
   overflow: hidden;
-  border: 1.5px solid;
-  outline: 1px solid rgba(0, 0, 0, 0.5);
+  border: 1px solid var(--clip-edge);
   cursor: grab;
   touch-action: none;
   background: var(--clip-bg);
@@ -2175,7 +2312,8 @@ button {
 }
 
 .clip.selected {
-  outline: 2px solid var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), 0 0 14px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
 .clip.locked {
@@ -2208,18 +2346,24 @@ button {
 }
 
 .clip-wave path {
-  fill: color-mix(in srgb, var(--accent) 50%, transparent);
+  fill: var(--clip-wave);
+}
+/* an audio clip is all sound: the wave gets the whole height */
+.clip.audio-clip .clip-wave {
+  top: 22%;
+  height: 78%;
 }
 
 .clip-name {
   position: absolute;
-  left: 4px;
-  top: 3px;
-  font-size: 10px;
+  left: 5px;
+  top: 4px;
+  font-size: 11px;
   font-weight: 600;
   color: #fff;
+  background: rgba(11, 12, 14, 0.72);
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: 5px;
   pointer-events: none;
   max-width: calc(100% - 12px);
   overflow: hidden;
@@ -2242,15 +2386,23 @@ button {
   border-color: var(--border);
 }
 
+/* a title: no picture of its own, so a plain chip with its words */
+.clip.title-clip {
+  background: var(--panel-3);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border-2));
+}
+.clip.title-clip .clip-name {
+  display: none;
+}
 .title-clip .title-clip-label {
   position: absolute;
   inset: 0;
   display: flex;
   align-items: center;
   padding: 0 10px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  color: #e6ddff;
+  color: var(--text);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -2327,9 +2479,10 @@ button {
 }
 
 .speed-presets button.on {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
+  background: var(--seg-on);
+  border-color: var(--border-hover);
+  color: var(--seg-on-ink);
+  box-shadow: var(--seg-on-shadow);
 }
 
 .trans-badge {
@@ -2372,7 +2525,9 @@ button {
   top: 0;
   bottom: 0;
   width: 2px;
-  background: var(--accent);
+  margin-left: -1px;
+  background: linear-gradient(var(--accent-hi), var(--accent));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 60%, transparent);
   pointer-events: none;
   z-index: 6;
 }
@@ -2425,7 +2580,7 @@ button {
   left: -8px;
   width: 18px;
   height: 16px;
-  background: var(--accent);
+  background: linear-gradient(var(--accent-hi), var(--accent));
   clip-path: polygon(0 0, 100% 0, 100% 55%, 50% 100%, 0 55%);
   pointer-events: auto;
   cursor: ew-resize;

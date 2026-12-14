@@ -3309,6 +3309,9 @@ export default function App() {
         canAddVideo={vCount < MAX_TRACKS}
         canAddAudio={aCount < MAX_TRACKS}
         dropActive={mediaGhost !== null}
+        onSplit={mode === "studio" ? doSplit : undefined}
+        onRippleDelete={mode === "studio" ? () => doDeleteSel(true) : undefined}
+        hasSelection={selectedIds.length > 0}
       />
       {mediaGhost && (
         <div className="media-ghost" style={{ left: mediaGhost.x + 12, top: mediaGhost.y + 12 }}>

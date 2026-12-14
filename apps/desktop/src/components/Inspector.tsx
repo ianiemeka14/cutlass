@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Clip, FX_DEFAULTS, fxValue, fxValueAt, kfPoints, MediaItem, Word } from "../ipc";
-import { formatTC, mediaHue, Segmented, Switch } from "./ui";
+import { formatTC, Segmented, Switch } from "./ui";
+import { trackLabel } from "./Timeline";
 
 type Tab = "inspector" | "transcript";
 
@@ -389,7 +390,7 @@ function RetimeControl(p: {
   const presets = [0.25, 0.5, 1, 2, 4];
   return (
     <>
-      <div className="fx-heading">Retime</div>
+      <div className="fx-heading">Speed</div>
       <div className="fx-panel">
         <div className="speed-presets">
           {presets.map((s) => (
@@ -406,7 +407,7 @@ function RetimeControl(p: {
           ))}
         </div>
         <div className="fx-row active">
-          <span className="fx-label">Speed</span>
+          <span className="fx-label">Custom</span>
           <input
             type="range"
             min={0.25}
@@ -758,12 +759,7 @@ export function Inspector(p: {
             <div className="empty-state">Select a clip to inspect it.</div>
           ) : (
             <>
-              <div
-                className="insp-header"
-                style={{ borderColor: `hsl(${mediaHue(p.clip.media)} 60% 45%)` }}
-              >
-                {p.clip.name}
-              </div>
+              <div className="insp-header">{p.clip.name}</div>
               <div className="field-grid">
                 <NumField
                   label="Start"
@@ -785,7 +781,7 @@ export function Inspector(p: {
                 />
                 <label className="field">
                   <span>Track</span>
-                  <input value={p.clip.track} readOnly />
+                  <input value={trackLabel(p.clip.track)} readOnly />
                 </label>
               </div>
               {clipMedia && (
@@ -851,7 +847,7 @@ export function Inspector(p: {
                     <TransitionControl clip={p.clip} onSet={p.onSetTransition} />
                   )}
                   <div className="fx-heading">
-                    Effect Controls
+                    Adjust
                     <span className="fx-kf-hint">◆ keyframe @ {p.clipTime.toFixed(1)}s</span>
                   </div>
                   <EffectControls

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { MediaItem } from "../ipc";
 import { EffectPreset, EFFECT_GROUPS, LOOKS } from "../effects";
-import { lookStyle, mediaHue, Segmented } from "./ui";
+import { lookStyle, Segmented } from "./ui";
 
 /// A sound file has no frame to show, so the bin draws its waveform: the
 /// loudest peak in each of a couple of dozen slices, as bars. A file too long
@@ -246,7 +246,7 @@ export function MediaPanel(p: {
           />
           <div className="panel-btn-row">
             <button className="primary-btn" onClick={p.onImport} disabled={p.busy}>
-              {p.busy ? "Importing…" : "+ Import media"}
+              {p.busy ? "Importing…" : "Add video, music or pictures"}
             </button>
           </div>
           {p.media.length > 0 && p.showTranscribeMode !== false && (
@@ -295,10 +295,7 @@ export function MediaPanel(p: {
                 >
                   ✕
                 </button>
-                <div
-                  className="bin-thumb"
-                  style={{ borderColor: `hsl(${mediaHue(m.id)} 60% 45%)` }}
-                >
+                <div className="bin-thumb">
                   {m.kind === "audio" ? (
                     <AudioThumb peaks={m.waveform} />
                   ) : (
@@ -320,7 +317,7 @@ export function MediaPanel(p: {
                       : `${m.duration_s.toFixed(1)}s · ${m.thumbs.length} frames${m.waveform.length > 0 ? " · audio" : ""}`}
                   </div>
                   {m.kind === "image" ? null : p.transcripts[m.id] ? (
-                    <div className="bin-meta ok">📝 transcribed</div>
+                    <div className="bin-meta ok">Transcribed</div>
                   ) : (
                     <button
                       className="mini-btn"
@@ -329,8 +326,6 @@ export function MediaPanel(p: {
                     >
                       {p.transcribing === m.id
                         ? `Transcribing… ${Math.round(p.transcribeProgress[m.id] ?? 0)}%`
-                        : p.transcribeMode === "fast"
-                        ? "⚡ Transcribe"
                         : "Transcribe"}
                     </button>
                   )}

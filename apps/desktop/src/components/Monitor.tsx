@@ -373,11 +373,11 @@ export function Monitor(p: {
   const [safe, setSafe] = useState(false);
   const frameRef = useRef<HTMLDivElement>(null);
 
-  // Create's ambient glow: the stage behind the picture takes the frame's own
+  // The ambient glow: the well behind the picture takes the frame's own
   // colours. Sampled at most every 400 ms, so playback doesn't decode every
   // frame twice; the colours ease between samples (CSS), so it breathes
   // rather than flickers.
-  const glowSrc = p.format && p.layers.length ? p.layers[p.layers.length - 1].src : null;
+  const glowSrc = p.layers.length ? p.layers[p.layers.length - 1].src : null;
   const [glow, setGlow] = useState<{ a: string; b: string } | null>(null);
   const glowAt = useRef(0);
   const alive = useRef(true);
@@ -487,23 +487,46 @@ export function Monitor(p: {
     return { ...l.style, filter: `${l.style?.filter ?? ""} url(#${sharpenId(i)})`.trim() };
   };
 
+  const toStart = (
+    <IconButton label="Jump to start" hint="Home" onClick={() => p.onSeek(0)}>
+      <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+        <path d="M18 5v14L8 12zM6 5v14" />
+      </svg>
+    </IconButton>
+  );
+  const toEnd = (
+    <IconButton label="Jump to end" hint="End" onClick={() => p.onSeek(p.contentEnd)}>
+      <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+        <path d="M6 5v14l10-7zM18 5v14" />
+      </svg>
+    </IconButton>
+  );
+  // polished steel, like every primary action
+  const playBtn = (
+    <button
+      className={`play-btn${p.playing ? " on" : ""}`}
+      onClick={p.onTogglePlay}
+      disabled={!p.canPlay}
+      aria-label={p.playing ? "Pause" : "Play"}
+      title={`${p.playing ? "Pause" : "Play"} (Space)`}
+    >
+      {p.playing ? (
+        <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="6" y="4" width="4.5" height="16" rx="1" fill="currentColor" />
+          <rect x="13.5" y="4" width="4.5" height="16" rx="1" fill="currentColor" />
+        </svg>
+      ) : (
+        <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M7 4v16l13-8z" fill="currentColor" />
+        </svg>
+      )}
+    </button>
+  );
   const playControls = (
     <>
-      <IconButton label="Jump to start" hint="Home" onClick={() => p.onSeek(0)}>
-        ⏮
-      </IconButton>
-      <IconButton
-        label={p.playing ? "Pause" : "Play"}
-        hint="Space"
-        onClick={p.onTogglePlay}
-        disabled={!p.canPlay}
-        active={p.playing}
-      >
-        {p.playing ? "❚❚" : "▶"}
-      </IconButton>
-      <IconButton label="Jump to end" hint="End" onClick={() => p.onSeek(p.contentEnd)}>
-        ⏭
-      </IconButton>
+      {toStart}
+      {playBtn}
+      {toEnd}
       <span className="tc" title="Playhead timecode">
         {formatTC(p.playhead)}
       </span>
@@ -512,19 +535,24 @@ export function Monitor(p: {
   const viewTools = (
     <>
       <IconButton label="Safe margins" active={safe} onClick={() => setSafe((s) => !s)}>
-        ⛶
+        <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2">
+          <rect x="3" y="4" width="18" height="16" rx="2" />
+          <rect x="7" y="8" width="10" height="8" rx="1" strokeDasharray="2 2" />
+        </svg>
       </IconButton>
       <IconButton label="Fullscreen" onClick={() => frameRef.current?.requestFullscreen?.().catch(() => {})}>
-        ⤢
+        <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+          <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+        </svg>
       </IconButton>
     </>
   );
 
   return (
     <section
-      className={`monitor${p.format ? " has-stage" : ""}`}
+      className={`monitor glow${p.format ? " has-stage" : ""}`}
       style={
-        p.format && glow
+        glow && p.layers.length
           ? ({ ["--glow-a" as string]: glow.a, ["--glow-b" as string]: glow.b } as React.CSSProperties)
           : undefined
       }
@@ -651,22 +679,37 @@ export function Monitor(p: {
       </div>
       {p.stageDock && <div className="stage-dock">{p.stageDock}</div>}
       {p.stageTop ? null : (
+        // Studio: under the picture, on the well. Where you are (and how long
+        // the edit is) on the left, play in the middle, the view on the right.
         <div className="transport">
-          {playControls}
-          <span className="spacer" />
-          <select
-            className="res-select"
-            title="Export resolution"
-            value={p.resolution.label}
-            onChange={(e) =>
-              p.onResolution(RESOLUTIONS.find((r) => r.label === e.target.value) ?? RESOLUTIONS[1])
-            }
-          >
-            {RESOLUTIONS.map((r) => (
-              <option key={r.label}>{r.label}</option>
-            ))}
-          </select>
-          {viewTools}
+          <div className="tr-time">
+            <span className="tc tc-big" title="Playhead timecode">
+              {formatTC(p.playhead)}
+            </span>
+            <span className="tc-total" title="Length of the edit">
+              / {formatTC(p.contentEnd)}
+            </span>
+          </div>
+          <div className="tr-play">
+            {toStart}
+            {playBtn}
+            {toEnd}
+          </div>
+          <div className="tr-view">
+            <select
+              className="res-select"
+              title="Export resolution"
+              value={p.resolution.label}
+              onChange={(e) =>
+                p.onResolution(RESOLUTIONS.find((r) => r.label === e.target.value) ?? RESOLUTIONS[1])
+              }
+            >
+              {RESOLUTIONS.map((r) => (
+                <option key={r.label}>{r.label}</option>
+              ))}
+            </select>
+            {viewTools}
+          </div>
         </div>
       )}
     </section>

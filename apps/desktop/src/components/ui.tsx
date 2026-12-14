@@ -238,13 +238,6 @@ export function Resizer({
   );
 }
 
-/// Deterministic clip color from its media id.
-export function mediaHue(mediaId: string): number {
-  let h = 0;
-  for (const c of mediaId) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return h % 360;
-}
-
 /// Approximate a clip's Effect Controls as CSS for the live preview,
 /// evaluating any keyframed params at the playhead. Export is the
 /// pixel-accurate path (ffmpeg); this just has to feel right scrubbing.
